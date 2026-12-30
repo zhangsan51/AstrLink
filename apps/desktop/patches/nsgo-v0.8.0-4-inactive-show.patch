@@ -1,0 +1,114 @@
+diff --git a/core/window.go b/core/window.go
+index 87a4489..fce9df6 100644
+--- a/core/window.go
++++ b/core/window.go
+@@ -145,6 +145,8 @@ type Window struct {
+ 	visible     *Signal[bool]
+ 	parent      *Window
+ 	children    []*Window
++	// Serial of the last inactive show or hide.
++	inactiveShow uint32
+ 	// contentRegion and contentScope hold the view mounted in an opened surface
+ 	// (t.id != 0) so Window.Mount can mount, replace or unmount it without
+ 	// disturbing surface-level overlays.
+@@ -488,6 +490,27 @@ func (w *Window) Show() {
+ 	w.command(driver.WindowCommand{Action: driver.WindowShow, AnchorBounds: w.anchorBounds, Placement: w.placement, Align: w.align})
+ }
+ 
++// ShowInactive maps a window without asking the desktop to activate it.
++// Platforms that cannot map without activation refuse it and leave the
++// window hidden until an explicit user action.
++func (w *Window) ShowInactive() {
++	if w == nil || w.closed {
++		return
++	}
++	if w.kind != driver.SurfaceWindow {
++		w.Show()
++		return
++	}
++	w.visible.Set(true)
++	// Platforms may refuse to map. Publish visibility only on confirmation,
++	// and ignore a delayed confirmation if Hide has superseded this request.
++	w.inactiveShow++
++	if w.inactiveShow == 0 {
++		w.inactiveShow++
++	}
++	w.command(driver.WindowCommand{Action: driver.WindowShow, Inactive: w.inactiveShow})
++}
++
+ // showAt shows a panel under tray icon id, forgetting where ShowAt placed it.
+ func (w *Window) showAt(tray uint32) {
+ 	if w == nil || w.closed {
+@@ -587,6 +613,7 @@ func (w *Window) Hide() {
+ 	if w == nil || w.closed {
+ 		return
+ 	}
++	w.inactiveShow++
+ 	w.visible.Set(false)
+ 	w.command(driver.WindowCommand{Action: driver.WindowHide})
+ }
+@@ -1359,6 +1386,10 @@ func (t *Tree) surfaceEvent(ev driver.Event) bool {
+ 		if w := t.window; w != nil && !w.closed {
+ 			w.requestClose()
+ 		}
++	case driver.EventWindowShownInactive:
++		if w := t.window; w != nil && !w.closed && w.inactiveShow == ev.Count {
++			t.within(w.scope, func() { w.visible.Set(true) })
++		}
+ 	case driver.EventWindowHidden:
+ 		if w := t.window; w != nil && !w.closed {
+ 			t.within(w.scope, func() { w.visible.Set(false) })
+diff --git a/internal/driver/events.go b/internal/driver/events.go
+index ec25482..008c86e 100644
+--- a/internal/driver/events.go
++++ b/internal/driver/events.go
+@@ -452,6 +452,8 @@ const (
+ 	// normalized progress in [0, 1] (>= 1.0 armed), and Finished is true on
+ 	// GestureEnded when committed. It names no view and has no EventMask bit.
+ 	EventSwipeNav
++	// EventWindowShownInactive confirms GTK mapped the inactive show numbered Count.
++	EventWindowShownInactive
+ )
+ 
+ // KeyMoveKind describes how a scroll key moves along a scroll view's axis
+diff --git a/internal/driver/kindnames_gen.go b/internal/driver/kindnames_gen.go
+index 4c82be0..807b4d5 100644
+--- a/internal/driver/kindnames_gen.go
++++ b/internal/driver/kindnames_gen.go
+@@ -317,6 +317,7 @@ var eventKindNames = map[EventKind]string{
+ 	EventBackgroundTimeExpired: "EventBackgroundTimeExpired",
+ 	EventForward:               "EventForward",
+ 	EventSwipeNav:              "EventSwipeNav",
++	EventWindowShownInactive:   "EventWindowShownInactive",
+ }
+ 
+ // String returns the kind's name, as a log or an event prints it.
+diff --git a/internal/driver/services.go b/internal/driver/services.go
+index 96aa1d0..49848e1 100644
+--- a/internal/driver/services.go
++++ b/internal/driver/services.go
+@@ -388,6 +388,8 @@ type TrayConfig struct {
+ 
+ // WindowCommand is an ItemWindow's request.
+ type WindowCommand struct {
++	// Inactive is the nonzero serial of a show without activation.
++	Inactive uint32
+ 	Action   WindowAction
+ 	TitleBar TitleBarStyle
+ 	// Height is the custom title bar's height, in which the platform
+diff --git a/nsgotest/nsgotest.go b/nsgotest/nsgotest.go
+index feae76d..1ba0d85 100644
+--- a/nsgotest/nsgotest.go
++++ b/nsgotest/nsgotest.go
+@@ -1302,6 +1302,11 @@ func (a *App) Settle() {
+ 			batches++
+ 			a.traceBatch(b, time.Since(began))
+ 			a.responseTree = t
++			for _, item := range b.Items {
++				if item.Kind == driver.ItemWindow && item.Window().Inactive != 0 {
++					a.postTo(t, driver.Event{Kind: driver.EventWindowShownInactive, Count: item.Window().Inactive})
++				}
++			}
+ 			a.setTransparent(t, b)
+ 			a.placePanel(t, b)
+ 			a.followFocus(t, b)

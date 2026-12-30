@@ -1,0 +1,7 @@
+dist/
+node_modules/
+
+# NSGo: the programs build-sidecar stages, and bun run desktop:build and dev output.
+resources/*-*/
+build/
+.nsgo/

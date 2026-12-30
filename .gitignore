@@ -1,0 +1,93 @@
+.DS_Store
+.idea/
+.vscode/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+# Go
+core/bin/
+/core/astrlink-core
+/core/astrlink-core.exe
+/core/astrlink-cli
+/core/astrlink-cli.exe
+/core/astrlink-acp
+/core/astrlink-acp.exe
+core/coverage.out
+
+# Desktop frontend
+apps/desktop/node_modules/
+apps/desktop/dist/
+
+# NSGo desktop: development builds, release builds and the staged sidecars
+apps/desktop/.nsgo/
+apps/desktop/build/
+apps/desktop/resources/*-*/
+apps/desktop/icons/.branding-hash
+apps/desktop/icons/dev/.branding-hash
+apps/desktop/internal/ui/icons/.branding-hash
+
+# Local desktop installers (unsigned debug/dev DMGs)
+/*.dmg
+
+# Accidental root install leftovers
+/node_modules/
+
+# Rust workers
+apps/privacy-worker/target/
+apps/classifier-worker/target/
+apps/classifier-worker/.venv/
+
+# Local runtime data
+/core.[0-9]*
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+data/
+logs/
+
+# Production model artifacts (tests may generate micro fixtures at runtime)
+*.onnx
+*.onnx_data
+*.onnx_data_*
+*.onnx.data
+!**/testdata/*.onnx
+!**/testdata/**/*.onnx
+!**/testdata/*.onnx_data
+!**/testdata/**/*.onnx_data
+!**/testdata/*.onnx.data
+!**/testdata/**/*.onnx.data
+*.safetensors
+*.gguf
+*.ggml
+*.pt
+*.pth
+*.ckpt
+pytorch_model*.bin
+tf_model*.h5
+flax_model*.msgpack
+
+# local planning docs
+/plans/
+/.plans/
+
+# Local editor rules and internal project documents
+/.cursor/
+/ARCHITECTURE.md
+/PROJECT_PLAN.md
+/PROJECT_ROADMAP.md
+/docs/decisions/
+/docs/notes/
+/docs/release-readiness.md
+/docs/color-scheme-plan*.md
+
+# Generated browser console
+apps/desktop/dist-web/
+core/internal/console/webui/*
+!core/internal/console/webui/placeholder.html

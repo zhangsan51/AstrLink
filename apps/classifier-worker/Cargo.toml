@@ -1,0 +1,40 @@
+[package]
+name = "astrlink-classifier-worker"
+version = "0.1.0-dev.1"
+description = "Local sequence-classification inference worker for AstrLink auto routing"
+edition = "2024"
+rust-version = "1.92"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+serde = { version = "=1.0.228", features = ["derive"] }
+serde_json = "=1.0.157"
+sha2 = "=0.10.9"
+tokenizers = { version = "=0.23.1", default-features = false, features = ["onig"] }
+unicode-normalization = "=0.1.24"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "=0.2.189"
+ort = { version = "=2.0.0-rc.15", default-features = false, features = [
+  "load-dynamic",
+  "std",
+] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+ort = { version = "=2.0.0-rc.15", default-features = false, features = [
+  "copy-dylibs",
+  "directml",
+  "download-binaries",
+  "std",
+  "tls-rustls",
+] }
+windows-sys = { version = "=0.52.0", features = [
+  "Win32_Foundation",
+  "Win32_System_Threading",
+] }
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+strip = true

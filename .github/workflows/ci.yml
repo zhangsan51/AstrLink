@@ -1,0 +1,450 @@
+name: CI
+
+on:
+  # Tag pushes do not run CI. The Release workflow instead requires a passing
+  # CI run for the tagged commit before it packages anything.
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ASTRLINK_CI_BUILD_ARTIFACTS: ${{ github.event_name == 'workflow_dispatch' }}
+  ASTRLINK_CI_NO_REMOTE_MODELS: "1"
+  ASTRLINK_CI_SYNTHETIC_MODELS_ONLY: "1"
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  core:
+    name: Core (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: core
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: |
+            core/go.mod
+            core/go.sum
+            convo/go.mod
+            contracts/go.mod
+            contracts/go.sum
+      - name: Test Core
+        run: go test ./...
+      - name: Build Core
+        if: env.ASTRLINK_CI_BUILD_ARTIFACTS == 'true'
+        run: go build -trimpath -o astrlink-core${{ runner.os == 'Windows' && '.exe' || '' }} ./cmd/astrlink-core
+      - name: Build agent CLI sidecar
+        if: env.ASTRLINK_CI_BUILD_ARTIFACTS == 'true'
+        run: go build -trimpath -o astrlink-cli${{ runner.os == 'Windows' && '.exe' || '' }} ./cmd/astrlink-cli
+      - name: Archive Core executable
+        if: env.ASTRLINK_CI_BUILD_ARTIFACTS == 'true' && runner.os != 'Windows'
+        run: tar -czf astrlink-core-${{ runner.arch }}.tar.gz astrlink-core -C .. LICENSE LICENSING.md LICENSES
+      - name: Archive Core executable
+        if: env.ASTRLINK_CI_BUILD_ARTIFACTS == 'true' && runner.os == 'Windows'
+        shell: pwsh
+        run: Compress-Archive -Path astrlink-core.exe, ../LICENSE, ../LICENSING.md, ../LICENSES -DestinationPath astrlink-core-${{ runner.arch }}.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: env.ASTRLINK_CI_BUILD_ARTIFACTS == 'true'
+        with:
+          name: astrlink-core-${{ runner.os }}-${{ runner.arch }}
+          path: |
+            core/astrlink-core-*.tar.gz
+            core/astrlink-core-*.zip
+          if-no-files-found: error
+
+  contracts:
+    name: Contracts
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: |
+            core/go.mod
+            core/go.sum
+            convo/go.mod
+            contracts/go.mod
+            contracts/go.sum
+      - name: Validate frozen contracts
+        run: make contracts-check
+
+  convo:
+    name: Convo module
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: convo/go.mod
+          cache-dependency-path: convo/go.mod
+      - name: Vet and test convo
+        run: make convo-check
+      - name: Assert convo has no third-party dependencies
+        working-directory: convo
+        run: |
+          deps="$(go list -deps ./... | grep -E '^[^/]+\.[^/]+/' | grep -v '^github.com/QuantumNous/astrlink/convo' || true)"
+          if [ -n "$deps" ]; then
+            echo "convo must stay stdlib-only, found:"
+            echo "$deps"
+            exit 1
+          fi
+
+  go-race:
+    name: Go race tests
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        id: go
+        with:
+          go-version-file: core/go.mod
+          # Other Go jobs can populate setup-go's shared key before -race runs.
+          # Its immutable cache then never gains the race compiler artifacts.
+          cache: false
+      - name: Locate Go caches
+        id: go-cache
+        run: |
+          echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+          echo "modules=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: race-cache
+        with:
+          path: |
+            ${{ steps.go-cache.outputs.build }}
+            ${{ steps.go-cache.outputs.modules }}
+          key: go-race-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('core/go.mod', 'core/go.sum', 'convo/go.mod', 'contracts/go.mod', 'contracts/go.sum', 'Makefile') }}-${{ hashFiles('core/**/*.go', 'convo/**/*.go', 'contracts/**/*.go', '**/testdata/**') }}
+          restore-keys: |
+            go-race-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('core/go.mod', 'core/go.sum', 'convo/go.mod', 'contracts/go.mod', 'contracts/go.sum', 'Makefile') }}-
+            go-race-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-
+      - name: Test Core, convo and contracts with race detector
+        run: make -j3 core-race convo-race contracts-race
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.ref == 'refs/heads/main' && steps.race-cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ${{ steps.go-cache.outputs.build }}
+            ${{ steps.go-cache.outputs.modules }}
+          key: ${{ steps.race-cache.outputs.cache-primary-key }}
+
+  govulncheck:
+    name: Go vulnerability scan
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Scan every module against the toolchain that builds Core; the convo and
+      # contracts go directives are only language minimums.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: |
+            core/go.mod
+            core/go.sum
+            convo/go.mod
+            contracts/go.mod
+            contracts/go.sum
+      - name: Install govulncheck
+        run: go install golang.org/x/vuln/cmd/govulncheck@v1.8.0
+      - name: Scan Core
+        working-directory: core
+        run: govulncheck ./...
+      - name: Scan convo
+        if: ${{ !cancelled() }}
+        working-directory: convo
+        run: govulncheck ./...
+      - name: Scan contracts
+        if: ${{ !cancelled() }}
+        working-directory: contracts
+        run: govulncheck ./...
+
+  cargo-deny:
+    name: Rust dependency audit
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        with:
+          tool: cargo-deny@0.20.2
+      # Policy lives in the repository-root deny.toml.
+      - name: Audit privacy worker
+        run: cargo deny --locked --manifest-path apps/privacy-worker/Cargo.toml check advisories bans sources
+      - name: Audit classifier worker
+        if: ${{ !cancelled() }}
+        run: cargo deny --locked --manifest-path apps/classifier-worker/Cargo.toml check advisories bans sources
+
+  # The suite runs in Node with stubbed platforms, so one OS is enough here;
+  # the package workflows still run it on every release platform.
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.3.14
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/bun-cache
+          key: bun-packages-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/desktop/bun.lock') }}
+          restore-keys: bun-packages-v1-${{ runner.os }}-${{ runner.arch }}-
+      - name: Install frontend dependencies
+        env:
+          BUN_INSTALL_CACHE_DIR: ${{ runner.temp }}/bun-cache
+        run: bun install --frozen-lockfile
+      - name: Reject production model artifacts
+        run: bun ../../scripts/check-no-production-models.mjs
+      - name: Check frontend
+        run: bun run branding:sync && bun run typecheck && bun run test
+
+  desktop-checks:
+    name: Desktop checks
+    needs:
+      [
+        core,
+        contracts,
+        convo,
+        go-race,
+        govulncheck,
+        cargo-deny,
+        frontend,
+        desktop,
+      ]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require every CI job to pass
+        env:
+          ALL_CHECKS_PASSED: ${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
+        run: test "$ALL_CHECKS_PASSED" = true
+
+  desktop:
+    name: Desktop tests (${{ matrix.name }})
+    env:
+      MACOSX_DEPLOYMENT_TARGET: ${{ startsWith(matrix.os, 'macos-') && '13.4' || '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            os: macos-latest
+            platform: darwin-arm64
+          - name: macOS x64
+            os: macos-15-intel
+            platform: darwin-amd64
+          - name: Windows x64
+            os: windows-latest
+            platform: windows-amd64
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The desktop module needs the newest Go; Core and the CLI build with it.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: apps/desktop/go.mod
+          cache-dependency-path: |
+            apps/desktop/go.mod
+            apps/desktop/go.sum
+            core/go.mod
+            core/go.sum
+            convo/go.mod
+            contracts/go.mod
+            contracts/go.sum
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.3.14
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: env.ASTRLINK_CI_BUILD_ARTIFACTS == 'true'
+        with:
+          path: ${{ runner.temp }}/bun-cache
+          key: bun-packages-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/desktop/bun.lock') }}
+          restore-keys: bun-packages-v1-${{ runner.os }}-${{ runner.arch }}-
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+        with:
+          toolchain: stable
+          components: clippy, rustfmt
+      - name: Reduce test debug information
+        if: env.ASTRLINK_CI_BUILD_ARTIFACTS != 'true'
+        shell: bash
+        # Keep debug assertions and all tests; omit bulky debugger symbols.
+        # rust-cache includes CARGO_* in its key, isolating this test profile.
+        run: |
+          echo 'CARGO_PROFILE_DEV_DEBUG=0' >> "$GITHUB_ENV"
+          echo 'CARGO_PROFILE_TEST_DEBUG=0' >> "$GITHUB_ENV"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: astrlink-native
+          env-vars: ImageOS ImageVersion MACOSX_DEPLOYMENT_TARGET
+          # Only successful main runs save: other refs' caches are unreachable
+          # elsewhere and evict main's, and an exact hit is never re-saved, so
+          # a job that failed before tests would pin a cache without them.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          workspaces: |
+            apps/privacy-worker
+            apps/classifier-worker
+          cache-directories: apps/privacy-worker/target/onnxruntime
+      - name: Check desktop Go formatting
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [[ -n "$unformatted" ]]; then
+            echo "gofmt would change:" >&2
+            echo "$unformatted" >&2
+            exit 1
+          fi
+      - name: Validate the staged NSGo module and configuration
+        run: bun scripts/nsgo.mjs prepare
+      - name: Vet desktop host
+        run: go vet ./...
+      # Under parallel Go tests, loading Windows PowerShell 5.1 and its JSON
+      # cmdlets can consume nearly all of the first input request's 25s limit.
+      - name: Check Windows input helper prerequisites
+        if: runner.os == 'Windows'
+        shell: powershell
+        timeout-minutes: 1
+        run: |
+          $manifest = Get-Content -LiteralPath internal/agents/bundle/astrlink-private-input/manifest.json -Raw | ConvertFrom-Json
+          if ($manifest.name -cne 'astrlink-private-input') { throw 'Unexpected input helper manifest' }
+          $manifest | Select-Object name, version | ConvertTo-Json -Compress
+          & "$env:SystemRoot\System32\curl.exe" -q --version
+      - name: Test desktop host
+        run: go test ./...
+      - name: Vet and test desktop host with patched NSGo
+        run: bun scripts/nsgo.mjs test
+      - name: Test macOS widget model
+        if: runner.os == 'macOS'
+        run: bun scripts/build-macos-widget.mjs --test
+      - name: Install frontend dependencies
+        # The runtime preparation script uses only built-in modules.
+        if: env.ASTRLINK_CI_BUILD_ARTIFACTS == 'true'
+        env:
+          BUN_INSTALL_CACHE_DIR: ${{ runner.temp }}/bun-cache
+        run: bun install --frozen-lockfile
+      - name: Prepare ONNX Runtime for worker tests
+        run: bun scripts/build-sidecar.mjs --test-runtime-only
+      - name: Check privacy worker formatting
+        run: cargo fmt --manifest-path ../privacy-worker/Cargo.toml --all -- --check
+      - name: Lint privacy worker
+        run: cargo clippy --locked --manifest-path ../privacy-worker/Cargo.toml --all-targets -- -D warnings
+      - name: Test privacy worker
+        run: cargo test --locked --manifest-path ../privacy-worker/Cargo.toml --all-targets
+        env:
+          ASTRLINK_CI_SYNTHETIC_MODELS_ONLY: "1"
+      - name: Check classifier worker formatting
+        run: cargo fmt --manifest-path ../classifier-worker/Cargo.toml --all -- --check
+      - name: Lint classifier worker
+        run: cargo clippy --locked --manifest-path ../classifier-worker/Cargo.toml --all-targets -- -D warnings
+      - name: Test classifier worker
+        run: cargo test --locked --manifest-path ../classifier-worker/Cargo.toml --all-targets
+        env:
+          ASTRLINK_CI_SYNTHETIC_MODELS_ONLY: "1"
+      - name: Stage Core and worker sidecars
+        if: env.ASTRLINK_CI_BUILD_ARTIFACTS == 'true'
+        run: bun run sidecar:build
+      - name: Reject model artifacts from staged sidecars
+        if: env.ASTRLINK_CI_BUILD_ARTIFACTS == 'true'
+        run: >-
+          bun ../../scripts/check-no-production-models.mjs --packaged
+          resources/${{ matrix.platform }}
+      - name: Install NSIS 3
+        if: env.ASTRLINK_CI_BUILD_ARTIFACTS == 'true' && runner.os == 'Windows'
+        run: choco install nsis -y --no-progress
+      - name: Build and verify the staged NSGo package
+        if: env.ASTRLINK_CI_BUILD_ARTIFACTS == 'true'
+        run: |
+          bun scripts/nsgo.mjs build --staged
+          bun scripts/nsgo.mjs verify
+      - name: Reject model artifacts from frontend build
+        if: env.ASTRLINK_CI_BUILD_ARTIFACTS == 'true'
+        run: >-
+          bun ../../scripts/check-no-production-models.mjs --packaged
+          dist
+      - name: Inspect packaged macOS application contents
+        if: env.ASTRLINK_CI_BUILD_ARTIFACTS == 'true' && runner.os == 'macOS'
+        run: >-
+          bun ../../scripts/check-no-production-models.mjs --packaged
+          build/${{ matrix.platform }}/AstrLink.app
+      - name: Extract and inspect packaged Windows application contents
+        if: env.ASTRLINK_CI_BUILD_ARTIFACTS == 'true' && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $bundleScanDir = Join-Path $env:RUNNER_TEMP "astrlink-bundle-scan"
+          New-Item -ItemType Directory -Force -Path $bundleScanDir | Out-Null
+          Get-ChildItem "build/windows-amd64/astrlink-setup-*.exe" | ForEach-Object {
+            & 7z x $_.FullName "-o$bundleScanDir" -y | Out-Null
+            if ($LASTEXITCODE -ne 0) {
+              throw "Unable to inspect $($_.FullName)"
+            }
+          }
+          $innerIndex = 0
+          Get-ChildItem $bundleScanDir -Recurse -Filter "*.7z" | ForEach-Object {
+            $innerDirectory = Join-Path $bundleScanDir "inner-$innerIndex"
+            New-Item -ItemType Directory -Force -Path $innerDirectory | Out-Null
+            & 7z x $_.FullName "-o$innerDirectory" -y | Out-Null
+            if ($LASTEXITCODE -ne 0) {
+              throw "Unable to inspect embedded archive $($_.FullName)"
+            }
+            $innerIndex += 1
+          }
+          bun ../../scripts/check-no-production-models.mjs --packaged $bundleScanDir
+          $vcRuntime = Get-Content "scripts/windows-vc-runtime.json" -Raw | ConvertFrom-Json
+          $redists = @(Get-ChildItem $bundleScanDir -Recurse -Filter "vc_redist.x64.exe")
+          if ($redists.Count -ne 1) {
+            throw "Expected one embedded offline Visual C++ x64 installer, found $($redists.Count)"
+          }
+          if ((Get-FileHash $redists[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant() -ne $vcRuntime.sha256) {
+            throw "Packaged Visual C++ runtime does not match the pinned payload"
+          }
+          $directML = @(Get-ChildItem $bundleScanDir -Recurse -Filter "DirectML.dll")
+          if ($directML.Count -ne 1) {
+            throw "Expected one packaged DirectML.dll, found $($directML.Count)"
+          }
+      - name: Archive macOS app with executable modes
+        if: env.ASTRLINK_CI_BUILD_ARTIFACTS == 'true' && runner.os == 'macOS'
+        run: tar -czf astrlink-desktop-${{ runner.arch }}.tar.gz -C build/${{ matrix.platform }} AstrLink.app
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: env.ASTRLINK_CI_BUILD_ARTIFACTS == 'true'
+        with:
+          name: astrlink-desktop-${{ runner.os }}-${{ runner.arch }}
+          path: |
+            apps/desktop/astrlink-desktop-*.tar.gz
+            apps/desktop/build/windows-amd64/astrlink-setup-*.exe
+          if-no-files-found: error

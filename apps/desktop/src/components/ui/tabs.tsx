@@ -1,0 +1,161 @@
+import * as React from "react";
+import { cva, type VariantProps } from "class-variance-authority";
+import { Tabs as TabsPrimitive } from "radix-ui";
+
+import { cn } from "@/lib/utils";
+
+function Tabs({
+  className,
+  orientation = "horizontal",
+  ...props
+}: React.ComponentProps<typeof TabsPrimitive.Root>) {
+  return (
+    <TabsPrimitive.Root
+      data-slot="tabs"
+      data-orientation={orientation}
+      orientation={orientation}
+      className={cn(
+        "group/tabs flex gap-2 data-[orientation=horizontal]:flex-col",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+const tabsListVariants = cva(
+  "group/tabs-list inline-flex w-fit items-center justify-center rounded-md p-0.5 text-muted-foreground group-data-[orientation=horizontal]/tabs:h-8 group-data-[orientation=vertical]/tabs:h-fit group-data-[orientation=vertical]/tabs:flex-col data-[variant=line]:rounded-none",
+  {
+    variants: {
+      variant: {
+        default:
+          "bg-muted [&>[data-slot=tabs-trigger][data-state=inactive]+[data-slot=tabs-trigger][data-state=inactive]]:before:opacity-100",
+        line: "gap-1 bg-transparent",
+      },
+    },
+    defaultVariants: {
+      variant: "default",
+    },
+  },
+);
+
+function TabsList({
+  className,
+  variant = "default",
+  scrollable = false,
+  ...props
+}: React.ComponentProps<typeof TabsPrimitive.List> &
+  VariantProps<typeof tabsListVariants> & { scrollable?: boolean }) {
+  return (
+    <TabsPrimitive.List
+      data-slot="tabs-list"
+      data-variant={variant}
+      className={cn(
+        tabsListVariants({ variant }),
+        // A scrollport clips both axes; the line underline hangs below the
+        // triggers, so make room for it inside the list.
+        scrollable &&
+          "max-w-full justify-start overflow-x-auto [scrollbar-width:none] data-[variant=line]:pb-[3.5px] [&::-webkit-scrollbar]:hidden [&>[data-slot=tabs-trigger]]:flex-none",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+function TabsTrigger({
+  className,
+  ...props
+}: React.ComponentProps<typeof TabsPrimitive.Trigger>) {
+  return (
+    <TabsPrimitive.Trigger
+      data-slot="tabs-trigger"
+      className={cn(
+        "relative inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 rounded-sm border border-transparent px-2.5 py-1 text-xs font-medium whitespace-nowrap text-foreground/60 transition-all group-data-[orientation=vertical]/tabs:w-full group-data-[orientation=vertical]/tabs:justify-start hover:text-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:outline-1 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-45 group-data-[variant=default]/tabs-list:data-[state=active]:shadow-none group-data-[variant=line]/tabs-list:data-[state=active]:shadow-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
+        "group-data-[variant=line]/tabs-list:bg-transparent group-data-[variant=line]/tabs-list:data-[state=active]:bg-transparent",
+        "data-[state=active]:bg-background data-[state=active]:text-foreground group-data-[variant=default]/tabs-list:data-[state=active]:border-border",
+        // A count badge belongs to its label: it takes the label's ink and
+        // keeps a fill that differs from the surface behind it.
+        "[&>[data-slot=badge]]:bg-border/70 [&>[data-slot=badge]]:text-current data-[state=active]:[&>[data-slot=badge]]:bg-muted",
+        "before:pointer-events-none before:absolute before:rounded-full before:bg-border/80 before:opacity-0 before:transition-opacity group-data-[orientation=horizontal]/tabs:before:inset-y-1/4 group-data-[orientation=horizontal]/tabs:before:-left-px group-data-[orientation=horizontal]/tabs:before:w-px group-data-[orientation=vertical]/tabs:before:inset-x-2 group-data-[orientation=vertical]/tabs:before:-top-px group-data-[orientation=vertical]/tabs:before:h-px",
+        "after:absolute after:bg-foreground after:opacity-0 after:transition-opacity group-data-[orientation=horizontal]/tabs:after:inset-x-0 group-data-[orientation=horizontal]/tabs:after:bottom-[-5px] group-data-[orientation=horizontal]/tabs:after:h-0.5 group-data-[orientation=vertical]/tabs:after:inset-y-0 group-data-[orientation=vertical]/tabs:after:-right-1 group-data-[orientation=vertical]/tabs:after:w-0.5 group-data-[variant=line]/tabs-list:data-[state=active]:after:opacity-100",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+const PANEL_REVEAL = "panel-reveal";
+const PANEL_SELECTOR = "[data-slot='tabs-content']";
+
+function revealAnimations(panel: Element) {
+  return panel
+    .getAnimations()
+    .filter(
+      (animation) => (animation as CSSAnimation).animationName === PANEL_REVEAL,
+    );
+}
+
+function TabsContent({
+  className,
+  onAnimationStart,
+  onFocus,
+  ...props
+}: React.ComponentProps<typeof TabsPrimitive.Content>) {
+  return (
+    <TabsPrimitive.Content
+      data-slot="tabs-content"
+      className={cn("panel-transition flex-1 outline-none", className)}
+      onAnimationStart={(event) => {
+        // Showing a panel restarts the reveal of every active panel nested in
+        // it. Compounded with the outer fade, the nested content lags behind
+        // its surroundings; the outer reveal carries it.
+        const panel = event.currentTarget;
+        if (event.target === panel && event.animationName === PANEL_REVEAL) {
+          let outer = panel.parentElement?.closest(PANEL_SELECTOR);
+          while (outer && revealAnimations(outer).length === 0) {
+            outer = outer.parentElement?.closest(PANEL_SELECTOR);
+          }
+          if (outer) {
+            for (const animation of revealAnimations(panel)) animation.finish();
+          }
+        }
+        onAnimationStart?.(event);
+      }}
+      onFocus={(event) => {
+        // Radix focuses the newly selected panel. The browser then
+        // scrollIntoView's it, which jumps any ancestor overflow scroller.
+        // Start from the parent: the panel itself may be a tab scroller.
+        const snapshots: Array<{
+          el: HTMLElement;
+          top: number;
+          left: number;
+        }> = [];
+        let node: HTMLElement | null = event.currentTarget.parentElement;
+        while (node) {
+          if (node.matches("[data-slot='workspace'], [data-tab-scroller]")) {
+            snapshots.push({
+              el: node,
+              top: node.scrollTop,
+              left: node.scrollLeft,
+            });
+          }
+          node = node.parentElement;
+        }
+        if (snapshots.length > 0) {
+          requestAnimationFrame(() => {
+            for (const { el, top, left } of snapshots) {
+              el.scrollTop = top;
+              el.scrollLeft = left;
+            }
+          });
+        }
+        onFocus?.(event);
+      }}
+      {...props}
+    />
+  );
+}
+
+export { Tabs, TabsList, TabsTrigger, TabsContent, tabsListVariants };

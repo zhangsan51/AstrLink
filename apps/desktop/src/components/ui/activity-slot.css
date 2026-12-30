@@ -1,0 +1,28 @@
+/* The slot a running conversation occupies on the request list. A light tint
+   fills it while a call runs; between calls it shows hatching. It holds
+   still, so a list of running conversations does not flicker. */
+.activity-slot {
+  position: relative;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) - 2px);
+  background-color: var(--card);
+}
+
+.activity-slot[data-state="running"] {
+  background-color: color-mix(in srgb, var(--primary) 4%, var(--card));
+}
+
+.activity-slot[data-state="idle"] {
+  background-image: repeating-linear-gradient(
+    135deg,
+    transparent 0 5px,
+    color-mix(in srgb, var(--border) 60%, transparent) 5px 6px
+  );
+}
+
+@media (forced-colors: active) {
+  .activity-slot {
+    background-image: none;
+  }
+}

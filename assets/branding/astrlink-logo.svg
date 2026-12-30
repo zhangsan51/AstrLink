@@ -1,0 +1,68 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width="512"
+  height="512"
+  viewBox="0 0 512 512"
+  fill="none"
+>
+  <title>AstrLink 星澜</title>
+  <desc>圆润的蓝色 A 与细渐变星环前后穿插，右上两颗星芒，下方两段短尾迹。</desc>
+  <defs>
+    <linearGradient
+      id="astrlink-orbit-color"
+      x1="214"
+      y1="730"
+      x2="1032"
+      y2="600"
+      gradientUnits="userSpaceOnUse"
+    >
+      <stop stop-color="#00E8F1" />
+      <stop offset=".25" stop-color="#79D8FA" />
+      <stop offset=".49" stop-color="#AFA8FE" />
+      <stop offset=".73" stop-color="#E38FEA" />
+      <stop offset="1" stop-color="#FE71BD" />
+    </linearGradient>
+    <linearGradient
+      id="astrlink-trail-color"
+      x1="472"
+      y1="849"
+      x2="674"
+      y2="826"
+      gradientUnits="userSpaceOnUse"
+    >
+      <stop stop-color="#8DA8FE" />
+      <stop offset="1" stop-color="#873CF6" />
+    </linearGradient>
+    <path
+      id="astrlink-a"
+      d="M563 350C589 326 646 324 674 349C689 364 699 380 708 397L932 817C948 848 939 875 913 888C883 906 850 895 834 865L745 689C665 692 581 691 502 689L428 865C415 892 385 903 357 893C327 883 313 854 325 823L527 400C539 374 550 361 563 350ZM604 461Q620 437 636 461L714 613C657 617 595 617 536 615Z"
+      fill-rule="evenodd"
+    />
+    <path
+      id="astrlink-orbit"
+      d="M432 587C315 624 224 671 210 716C198 762 262 793 373 804C509 819 688 791 822 745C958 700 1049 638 1038 595C1034 555 931 534 802 537Q797 537 797 541Q797 546 802 546C920 554 994 573 997 602C1006 634 948 671 815 716C697 759 539 788 400 773C307 766 245 745 248 716C250 686 323 638 432 599Z"
+      fill-rule="evenodd"
+    />
+    <path
+      id="astrlink-orbit-front"
+      d="M210 716C198 762 262 793 373 804C509 819 688 791 822 745C958 700 1049 638 1038 595L997 602C1006 634 948 671 815 716C697 759 539 788 400 773C307 766 245 745 248 716Z"
+    />
+    <path
+      id="astrlink-stars"
+      d="M829 353Q832 345 835 353C843 384 849 391 878 397Q887 400 878 403C849 411 843 418 835 449Q832 457 829 449C821 418 815 411 786 403Q778 400 786 397C815 389 821 382 829 353ZM914 432Q916 425 918 432C923 445 928 451 941 455Q949 458 941 461C928 465 923 471 918 485Q916 492 914 485C909 471 904 465 890 461Q883 458 890 455C904 451 909 445 914 432Z"
+    />
+  </defs>
+  <rect x="52" y="52" width="408" height="408" rx="98" fill="#FFFFFF" />
+  <g id="star-trail-mark" transform="matrix(.425 0 0 .425 -10.9 -17.7)">
+    <use href="#astrlink-orbit" fill="url(#astrlink-orbit-color)" />
+    <use href="#astrlink-a" fill="#1F3C7D" />
+    <use href="#astrlink-orbit-front" fill="url(#astrlink-orbit-color)" />
+    <use href="#astrlink-stars" fill="#8049F3" />
+    <path
+      d="M472 849C521 849 567 845 606 838M654 830L674 826"
+      stroke="url(#astrlink-trail-color)"
+      stroke-width="12"
+      stroke-linecap="round"
+    />
+  </g>
+</svg>

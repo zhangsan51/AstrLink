@@ -1,0 +1,879 @@
+import { Fragment, useState } from "react";
+
+import {
+  ArrowUpRight,
+  Ban,
+  Copy,
+  Eye,
+  RefreshCw,
+  RotateCcw,
+  Settings,
+  X,
+} from "@/components/icons";
+import { IconButton } from "@/components/IconButton";
+import { Metric, MetricGroup } from "@/components/Metric";
+import { SectionKicker } from "@/components/SectionKicker";
+import { ServiceKindIcon } from "@/components/ServiceKindIcon";
+import { Sparkline } from "@/components/Sparkline";
+import { StatusDot, type StatusTone } from "@/components/StatusDot";
+import { SubscriptionQuotaMeter } from "@/components/SubscriptionQuotaMeter";
+import { UsageMeterGrid } from "@/components/UsageMeter";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { formatAgo } from "@/lib/format-ago";
+import { cn } from "@/lib/utils";
+
+import { useDisplayCurrency } from "./currency-display";
+import type { CorePhase } from "./core-model";
+import { useT } from "./i18n";
+import type { TrayPreferences } from "./preferences-model";
+import { privacyKindShares } from "./privacy-summary-model";
+import { useQuotaDisplayMode } from "./quota-display";
+import { formatResetCountdown, windowLabel } from "./subscription-usage-model";
+import {
+  cacheHitPercent,
+  formatCompactTokens,
+  formatUsd,
+  percentChange,
+  type TrayAction,
+  type TrayPrivacy,
+  type TrayRawKeyEventKind,
+  type TrayState,
+  type TraySubscription,
+} from "./tray-model";
+import {
+  TRAY_FAILED_TODAY_PAGE,
+  TRAY_PRIVACY_OVERVIEW_PAGE,
+} from "./tray-popover-window";
+
+/** Subscription window rows shown before the list folds behind a toggle. */
+export const SUBSCRIPTION_FOLD_LIMIT = 10;
+/** Privacy kinds named before the rest fold into a count. */
+const PRIVACY_KIND_LIMIT = 3;
+/** Padding and rhythm shared by the usage sections between hairlines. */
+const TRAY_SECTION = "grid gap-2.5 px-4 py-3.5";
+
+function phaseTone(phase: CorePhase): StatusTone {
+  if (phase === "ready") return "positive";
+  if (phase === "error" || phase === "exited") return "negative";
+  if (phase === "stopped" || phase === "unavailable") return "neutral";
+  return "pending";
+}
+
+function phaseKey(phase: CorePhase): string {
+  switch (phase) {
+    case "ready":
+      return "tray.status.ready";
+    case "stopped":
+      return "tray.status.stopped";
+    case "stopping":
+      return "tray.status.stopping";
+    case "error":
+    case "exited":
+      return "tray.status.failed";
+    case "unavailable":
+      return "tray.status.unavailable";
+    default:
+      return "tray.status.starting";
+  }
+}
+
+function displayAddress(url: string): string {
+  return url.replace(/^https?:\/\//, "").replace(/\/$/, "");
+}
+
+function rawKeyEventKey(kind: TrayRawKeyEventKind): string {
+  switch (kind) {
+    case "raw_password_set":
+      return "tray.rawKeyEvent.passwordSet";
+    case "raw_password_changed":
+      return "tray.rawKeyEvent.passwordChanged";
+    case "raw_key_reset":
+      return "tray.rawKeyEvent.keyReset";
+  }
+}
+
+function formatLatency(ms: number): string {
+  return ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${ms} ms`;
+}
+
+interface SubscriptionGroup {
+  key: string;
+  name: string;
+  kind: TraySubscription["kind"];
+  rows: Array<{
+    key: string;
+    label: string;
+    usedPercent: number;
+    reset: string | null;
+    resetDetail: string | null;
+  }>;
+}
+
+/** Plans with their windows, cut off after `limit` windows in total. */
+function subscriptionGroups(
+  subscriptions: TraySubscription[],
+  limit: number,
+  now: Date,
+): SubscriptionGroup[] {
+  let budget = limit;
+  const groups: SubscriptionGroup[] = [];
+  subscriptions.forEach((subscription, index) => {
+    if (budget <= 0) return;
+    const windows = subscription.windows.slice(0, budget);
+    budget -= windows.length;
+    groups.push({
+      key: `${index}`,
+      name: subscription.name,
+      kind: subscription.kind,
+      rows: windows.map((window, windowIndex) => {
+        const countdown = {
+          used_percent: window.used_percent,
+          reset_at: window.reset_at ?? undefined,
+        };
+        return {
+          key: `${windowIndex}`,
+          label:
+            window.label ??
+            windowLabel(
+              window.limit_window_seconds ?? undefined,
+              window.secondary,
+            ),
+          usedPercent: window.used_percent,
+          reset: formatResetCountdown(countdown, now, { short: true }),
+          resetDetail: formatResetCountdown(countdown, now),
+        };
+      }),
+    });
+  });
+  return groups;
+}
+
+/** 24 columns, one per local hour; the current hour in the accent. */
+function HourlySparkline({ tokens, now }: { tokens: number[]; now: Date }) {
+  const t = useT();
+  if (tokens.length !== 24 || Math.max(...tokens, 0) <= 0) return null;
+  return (
+    <Sparkline
+      className="h-8"
+      current={now.getHours()}
+      format={formatCompactTokens}
+      label={t("tray.hourlyChart")}
+      points={tokens.map((value, hour) => ({
+        label: `${`${hour}`.padStart(2, "0")}:00`,
+        value,
+      }))}
+    />
+  );
+}
+
+interface TrayDetail {
+  key: string;
+  label: string;
+  value: string;
+  tone?: "up" | "down" | "muted";
+}
+
+/** One line of today's details: the name, and its value at the far edge. */
+function DetailRow({ label, value, tone }: Omit<TrayDetail, "key">) {
+  return (
+    <div className="flex min-w-0 items-baseline justify-between gap-3">
+      <dt className="shrink-0 text-muted-foreground">{label}</dt>
+      <dd
+        className={cn(
+          "min-w-0 truncate text-right font-medium tabular-nums",
+          tone === "up" && "text-warning-foreground",
+          tone === "down" && "text-success-foreground",
+          tone === "muted" && "text-muted-foreground",
+        )}
+        title={value}
+      >
+        {value}
+      </dd>
+    </div>
+  );
+}
+
+/**
+ * Whether today's privacy row has anything to say: the switch is off, or a
+ * call reached the check. A day with no checked call leaves the row out.
+ */
+function trayPrivacyShown(privacy: TrayPrivacy): boolean {
+  return (
+    privacy.enabled === false || privacy.checked > 0 || privacy.unchecked > 0
+  );
+}
+
+/**
+ * Today's privacy protection as a section of its own: the values it replaced,
+ * restored and blocked beside the heading, then the kinds it found most. A
+ * clean day or a switched-off policy takes a single line; the charts live on
+ * the safety page.
+ */
+function TrayPrivacyRow({
+  privacy,
+  onOpen,
+}: {
+  privacy: TrayPrivacy;
+  onOpen: () => void;
+}) {
+  const t = useT();
+  const off = privacy.enabled === false;
+  const flagged = privacy.redacted + privacy.warned + privacy.blocked;
+  const failOpen =
+    privacy.unchecked > 0
+      ? t("tray.privacyFailOpen", { count: privacy.unchecked })
+      : null;
+  let status: string;
+  let tone: "figures" | "muted" | "warning";
+  if (off) {
+    status = t("tray.privacyOff");
+    tone = "warning";
+  } else if (flagged > 0) {
+    status = [
+      t("tray.privacyReplacedCount", {
+        value: formatCompactTokens(privacy.replaced),
+      }),
+      t("tray.privacyRestoredCount", {
+        value: formatCompactTokens(privacy.restored),
+      }),
+      privacy.blocked > 0
+        ? t("tray.privacyBlockedCount", {
+            value: formatCompactTokens(privacy.blocked),
+          })
+        : null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    tone = "figures";
+  } else if (privacy.checked > 0) {
+    status = t("tray.privacyClean");
+    tone = "muted";
+  } else {
+    status = failOpen ?? "";
+    tone = "warning";
+  }
+  const { rows, hiddenKinds } = privacyKindShares(
+    privacy.kinds,
+    PRIVACY_KIND_LIMIT,
+  );
+  const kinds =
+    !off && flagged > 0 && rows.length > 0
+      ? [
+          ...rows.map(
+            (row) => `${row.label} ${formatCompactTokens(row.count)}`,
+          ),
+          ...(hiddenKinds > 0
+            ? [t("tray.privacyMoreKinds", { count: hiddenKinds })]
+            : []),
+        ].join(" · ")
+      : null;
+  // The status line already carries a failure when nothing else happened.
+  const failOpenLine =
+    !off && failOpen !== null && (flagged > 0 || privacy.checked > 0)
+      ? failOpen
+      : null;
+  return (
+    <section className={cn(TRAY_SECTION, "gap-1.5")} data-slot="tray-privacy">
+      {/* The status sits beside the heading and drops below it, whole, when
+          a longer language leaves it no room. */}
+      <div className="flex min-w-0 items-center gap-1">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <SectionKicker>{t("tray.privacy")}</SectionKicker>
+          <span
+            className={cn(
+              "min-w-0 text-xs tabular-nums",
+              tone === "figures" && "font-medium",
+              tone === "muted" && "text-muted-foreground",
+              tone === "warning" && "text-warning-foreground",
+            )}
+            data-slot="tray-privacy-status"
+          >
+            {status}
+          </span>
+        </div>
+        <IconButton
+          className="-mr-1 shrink-0 text-muted-foreground"
+          label={t("tray.privacyOpen")}
+          onClick={onOpen}
+          size="icon-xs"
+        >
+          <ArrowUpRight aria-hidden="true" />
+        </IconButton>
+      </div>
+      {kinds ? (
+        <p
+          className="truncate text-xs text-muted-foreground"
+          data-slot="tray-privacy-kinds"
+          title={kinds}
+        >
+          {kinds}
+        </p>
+      ) : null}
+      {failOpenLine ? (
+        <p className="text-xs text-warning-foreground">{failOpenLine}</p>
+      ) : null}
+    </section>
+  );
+}
+
+/**
+ * The panel itself, pure over its inputs so the settings page can preview it
+ * with a draft of the tray preferences and the same live state.
+ */
+export function TrayPopoverPanel({
+  state,
+  tray,
+  now,
+  copyFeedback,
+  onAction,
+  onClose,
+  preview = false,
+  className,
+}: {
+  state: TrayState | null;
+  tray: TrayPreferences;
+  now: Date;
+  copyFeedback?: string | null;
+  onAction: (action: TrayAction) => void;
+  onClose?: () => void;
+  preview?: boolean;
+  className?: string;
+}) {
+  const t = useT();
+  const quotaMode = useQuotaDisplayMode();
+  useDisplayCurrency();
+  const [subscriptionsExpanded, setSubscriptionsExpanded] = useState(false);
+  const view = state?.view ?? null;
+  const phase: CorePhase = view?.phase ?? "unavailable";
+  const ready = phase === "ready";
+  const digest = state?.digest ?? null;
+  const usage = tray.usage;
+  const wantsUsage = Object.values(usage).some(Boolean);
+  const address = view?.inference_url
+    ? displayAddress(view.inference_url)
+    : null;
+  const canStart =
+    phase === "stopped" || phase === "exited" || phase === "error";
+  const busy =
+    phase === "spawning" ||
+    phase === "waiting_for_ready" ||
+    phase === "handshaking" ||
+    phase === "stopping";
+
+  const details: TrayDetail[] = [];
+  if (digest) {
+    if (
+      usage.compare_yesterday &&
+      digest.today &&
+      digest.yesterday_tokens !== null
+    ) {
+      const change = percentChange(
+        digest.today.total_tokens,
+        digest.yesterday_tokens,
+      );
+      details.push({
+        key: "compare",
+        label: t("tray.vsYesterday"),
+        value:
+          change === null
+            ? t("tray.noYesterday")
+            : change === 0
+              ? t("tray.flat")
+              : change > 0
+                ? t("tray.up", { percent: change })
+                : t("tray.down", { percent: Math.abs(change) }),
+        tone:
+          change === null || change === 0
+            ? "muted"
+            : change > 0
+              ? "up"
+              : "down",
+      });
+    }
+    if (usage.cache_hit && digest.today) {
+      const percent = cacheHitPercent(digest.today);
+      if (percent !== null) {
+        details.push({
+          key: "cache",
+          label: t("tray.cacheHit"),
+          value: `${percent}%`,
+        });
+      }
+    }
+    if (usage.top_model && digest.top_model) {
+      details.push({
+        key: "model",
+        label: t("tray.topModel"),
+        value: `${digest.top_model.name} · ${digest.top_model.percent}%`,
+      });
+    }
+    if (usage.top_client && digest.top_client) {
+      details.push({
+        key: "client",
+        label: t("tray.topClient"),
+        value: `${digest.top_client.name} · ${digest.top_client.percent}%`,
+      });
+    }
+    if (usage.last_request && digest.last_request) {
+      const last = digest.last_request;
+      const parts = [formatAgo(new Date(last.started_at), now)];
+      if (last.model) parts.push(last.model);
+      if (last.latency_ms !== null) parts.push(formatLatency(last.latency_ms));
+      if (last.failed) parts.push(t("tray.lastFailed"));
+      details.push({
+        key: "last",
+        label: t("tray.lastRequest"),
+        value: parts.join(" · "),
+      });
+    }
+    if (usage.month_total && digest.month_tokens !== null) {
+      details.push({
+        key: "month",
+        label: t("tray.month"),
+        value: `${formatCompactTokens(digest.month_tokens)} tokens`,
+      });
+    }
+  }
+
+  const showToday = usage.today || usage.cost;
+  const privacy =
+    usage.privacy && digest?.privacy && trayPrivacyShown(digest.privacy)
+      ? digest.privacy
+      : null;
+  const subscriptions =
+    usage.subscription_windows && digest ? digest.subscriptions : [];
+  const subscriptionWindowCount = subscriptions.reduce(
+    (count, subscription) => count + subscription.windows.length,
+    0,
+  );
+  const subscriptionsFoldable =
+    subscriptionWindowCount > SUBSCRIPTION_FOLD_LIMIT;
+  const visibleSubscriptions = subscriptionGroups(
+    subscriptions,
+    subscriptionsFoldable && !subscriptionsExpanded
+      ? SUBSCRIPTION_FOLD_LIMIT
+      : subscriptionWindowCount,
+    now,
+  );
+  const showResetColumn = visibleSubscriptions.some((group) =>
+    group.rows.some((row) => row.reset),
+  );
+  const digestAt =
+    state?.digest_age_ms != null
+      ? new Date(now.getTime() - state.digest_age_ms)
+      : null;
+
+  return (
+    <section
+      aria-label={t("tray.panelLabel")}
+      className={cn(
+        "flex w-full flex-col overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-2xl",
+        className,
+      )}
+      data-slot="tray-panel"
+      inert={preview}
+    >
+      {/* Header: state, address, quick actions. */}
+      <header className="flex items-start gap-2.5 px-4 py-3.5">
+        <StatusDot className="mt-[7px] size-2" tone={phaseTone(phase)} />
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-2">
+            <strong className="truncate text-sm font-semibold">
+              {t(phaseKey(phase))}
+            </strong>
+            {view?.recovery_scheduled ? (
+              <span className="truncate text-micro text-warning-foreground">
+                {t("tray.status.recovery", { attempt: view.recovery_attempt })}
+              </span>
+            ) : null}
+            {view?.observer_active ? (
+              <Badge
+                className="shrink-0 gap-1"
+                data-slot="tray-observed"
+                variant="accent"
+              >
+                <Eye aria-hidden="true" className="size-3" />
+                {t(
+                  view.observer_read_level === "raw"
+                    ? "tray.observedRaw"
+                    : "tray.observed",
+                )}
+              </Badge>
+            ) : null}
+          </div>
+          {address ? (
+            <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
+              <code className="truncate font-mono text-xs text-text-secondary">
+                {address}
+              </code>
+              {copyFeedback ? (
+                <span className="shrink-0 text-micro text-success-foreground">
+                  {copyFeedback}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+          {view?.pending_raw_access ? (
+            <p
+              className="mt-0.5 text-micro text-warning-foreground"
+              data-slot="tray-raw-pending"
+            >
+              {t("tray.rawAccessPending", { count: view.pending_raw_access })}
+            </p>
+          ) : null}
+          {view?.raw_password_required ? (
+            // Only the main window sets up the raw password; take the user
+            // there instead of leaving the tray silent about it.
+            <Button
+              className="mt-0.5 h-auto p-0 text-micro text-warning-foreground"
+              data-slot="tray-raw-password-required"
+              onClick={() => onAction({ kind: "open" })}
+              type="button"
+              variant="link"
+            >
+              {t("tray.rawPasswordRequired")}
+            </Button>
+          ) : null}
+          {view?.raw_key_replaced ? (
+            // The warning and its resolution live in the main window, too.
+            <Button
+              className="mt-0.5 h-auto p-0 text-micro text-warning-foreground"
+              data-slot="tray-raw-key-replaced"
+              onClick={() => onAction({ kind: "open" })}
+              type="button"
+              variant="link"
+            >
+              {t("tray.rawKeyReplaced")}
+            </Button>
+          ) : null}
+          {view?.raw_key_event ? (
+            <p
+              className="mt-0.5 text-micro text-text-secondary"
+              data-slot="tray-raw-key-event"
+            >
+              {t(rawKeyEventKey(view.raw_key_event.kind), {
+                ago: formatAgo(new Date(view.raw_key_event.at), now),
+              })}
+            </p>
+          ) : null}
+          {view?.inference_port_fallback ? (
+            <p className="mt-0.5 text-micro text-warning-foreground">
+              {t("tray.status.fallback", {
+                requested: view.inference_port_fallback.requested_port,
+                active: view.inference_port_fallback.active_port,
+              })}
+            </p>
+          ) : null}
+          {(phase === "error" || phase === "exited") && view?.last_error ? (
+            <p className="mt-1 line-clamp-2 text-micro text-text-secondary [overflow-wrap:anywhere]">
+              {view.last_error}
+            </p>
+          ) : null}
+        </div>
+        <div className="flex shrink-0 items-center gap-0.5 text-muted-foreground">
+          {tray.copy_address ? (
+            <IconButton
+              disabled={!address}
+              label={t("tray.copyAddress")}
+              onClick={() => onAction({ kind: "copy_address" })}
+            >
+              <Copy aria-hidden="true" />
+            </IconButton>
+          ) : null}
+          <IconButton
+            label={t("tray.settings")}
+            onClick={() => onAction({ kind: "navigate", page: "settings" })}
+          >
+            <Settings aria-hidden="true" />
+          </IconButton>
+          <IconButton label={t("common.close")} onClick={onClose}>
+            <X aria-hidden="true" />
+          </IconButton>
+        </div>
+      </header>
+
+      {/* Usage: the reason to open the panel. One section per topic, each
+          under a hairline that runs the full width. */}
+      {ready && wantsUsage ? (
+        <div
+          className="max-h-[30rem] divide-y overflow-y-auto overscroll-contain border-t"
+          data-slot="tray-usage"
+        >
+          {showToday || details.length > 0 ? (
+            <section className={TRAY_SECTION}>
+              <div className="flex min-h-5.5 items-center justify-between gap-2">
+                <SectionKicker>{t("tray.today")}</SectionKicker>
+                <div className="-mr-1 flex items-center gap-1 text-micro text-muted-foreground">
+                  {digestAt ? (
+                    <span>
+                      {t("tray.updatedAgo", { ago: formatAgo(digestAt, now) })}
+                    </span>
+                  ) : null}
+                  <IconButton
+                    label={t("tray.refresh")}
+                    onClick={() => onAction({ kind: "refresh" })}
+                    size="icon-xs"
+                  >
+                    <RefreshCw aria-hidden="true" />
+                  </IconButton>
+                </div>
+              </div>
+              {!showToday ? null : digest === null ? (
+                <p className="text-xs text-muted-foreground">
+                  {t("tray.loading")}
+                </p>
+              ) : digest.today === null && digest.cost_today === null ? (
+                <p className="text-xs text-muted-foreground">
+                  {t("tray.noCallsToday")}
+                </p>
+              ) : (
+                <MetricGroup variant="row">
+                  {usage.today && digest.today ? (
+                    <>
+                      <Metric
+                        detail={
+                          digest.today.failed > 0 ? (
+                            <Button
+                              aria-label={t("tray.failedCountDetail", {
+                                count: digest.today.failed,
+                              })}
+                              className="h-auto p-0 text-micro font-normal text-destructive"
+                              onClick={() =>
+                                onAction({
+                                  kind: "navigate",
+                                  page: TRAY_FAILED_TODAY_PAGE,
+                                })
+                              }
+                              title={t("tray.failedCountDetail", {
+                                count: digest.today.failed,
+                              })}
+                              type="button"
+                              variant="link"
+                            >
+                              {t("tray.failedCount", {
+                                count: digest.today.failed,
+                              })}
+                            </Button>
+                          ) : null
+                        }
+                        label={t("tray.requests")}
+                        size="inline"
+                        title={digest.today.requests.toLocaleString()}
+                        value={digest.today.requests.toLocaleString()}
+                      />
+                      <Metric
+                        label={t("tray.tokens")}
+                        size="inline"
+                        title={digest.today.total_tokens.toLocaleString()}
+                        value={formatCompactTokens(digest.today.total_tokens)}
+                      />
+                    </>
+                  ) : null}
+                  {usage.cost && digest.cost_today ? (
+                    <Metric
+                      label={t("tray.cost")}
+                      size="inline"
+                      title={formatUsd(digest.cost_today.amount_usd)}
+                      value={formatUsd(digest.cost_today.amount_usd)}
+                    />
+                  ) : null}
+                </MetricGroup>
+              )}
+              {usage.today && digest ? (
+                <HourlySparkline now={now} tokens={digest.hourly_tokens} />
+              ) : null}
+              {details.length > 0 ? (
+                <dl className="grid gap-1.5 text-xs" data-slot="tray-details">
+                  {details.map(({ key, ...detail }) => (
+                    <DetailRow key={key} {...detail} />
+                  ))}
+                </dl>
+              ) : null}
+            </section>
+          ) : null}
+
+          {privacy ? (
+            <TrayPrivacyRow
+              onOpen={() =>
+                onAction({
+                  kind: "navigate",
+                  // The safety page shows its statistics only once a call
+                  // was checked; before that, the plain page opens.
+                  page:
+                    privacy.checked + privacy.unchecked > 0
+                      ? TRAY_PRIVACY_OVERVIEW_PAGE
+                      : "safety",
+                })
+              }
+              privacy={privacy}
+            />
+          ) : null}
+
+          {subscriptions.length > 0 ? (
+            <section className={TRAY_SECTION}>
+              {/* One grid, so the bars, percents and resets line up across plans. */}
+              <UsageMeterGrid
+                captions={showResetColumn}
+                className="gap-y-1"
+                data-slot="tray-subscriptions"
+              >
+                <div className="col-span-full mb-1 grid min-h-5.5 grid-cols-subgrid items-center">
+                  <SectionKicker className="col-span-2">
+                    {t("tray.subscriptions")}
+                  </SectionKicker>
+                  <SectionKicker className="text-right">
+                    {t(
+                      quotaMode === "remaining"
+                        ? "tray.quotaRemainingColumn"
+                        : "tray.quotaUsedColumn",
+                    )}
+                  </SectionKicker>
+                  {showResetColumn ? (
+                    <SectionKicker className="text-right">
+                      {t("tray.quotaResetColumn")}
+                    </SectionKicker>
+                  ) : null}
+                </div>
+                {visibleSubscriptions.map((group, index) => (
+                  <Fragment key={group.key}>
+                    <div
+                      className={cn(
+                        "col-span-full flex min-w-0 items-center gap-1.5 text-xs font-medium",
+                        index > 0 && "mt-2",
+                      )}
+                    >
+                      <ServiceKindIcon kind={group.kind} size={14} />
+                      <span className="min-w-0 truncate" title={group.name}>
+                        {group.name}
+                      </span>
+                    </div>
+                    {group.rows.map((row) => (
+                      <SubscriptionQuotaMeter
+                        key={row.key}
+                        accessibleLabel={`${group.name} · ${row.label}`}
+                        // A dash keeps the column filled where no reset is known.
+                        caption={showResetColumn ? (row.reset ?? "—") : null}
+                        captionDetail={row.resetDetail}
+                        className="pl-5"
+                        label={row.label}
+                        layout="row"
+                        usedPercent={row.usedPercent}
+                      />
+                    ))}
+                  </Fragment>
+                ))}
+              </UsageMeterGrid>
+              {subscriptionsFoldable ? (
+                <Button
+                  aria-expanded={subscriptionsExpanded}
+                  className="-ml-1.5 h-6 justify-self-start px-1.5 text-micro text-muted-foreground"
+                  onClick={() =>
+                    setSubscriptionsExpanded((expanded) => !expanded)
+                  }
+                  size="xs"
+                  type="button"
+                  variant="ghost"
+                >
+                  {subscriptionsExpanded
+                    ? t("tray.showLessSubscriptions")
+                    : t("tray.showMoreSubscriptions", {
+                        count:
+                          subscriptionWindowCount - SUBSCRIPTION_FOLD_LIMIT,
+                      })}
+                </Button>
+              ) : null}
+            </section>
+          ) : null}
+        </div>
+      ) : !ready ? (
+        <div className="flex items-center justify-between gap-3 border-t bg-muted/40 px-4 py-3">
+          <p className="min-w-0 text-xs text-muted-foreground">
+            {t("tray.notReadyHint")}
+          </p>
+          {tray.gateway_controls ? (
+            <Button
+              className="shrink-0"
+              disabled={busy}
+              onClick={() =>
+                onAction({
+                  kind: "core",
+                  op:
+                    phase === "stopped"
+                      ? "start"
+                      : canStart
+                        ? "start"
+                        : "restart",
+                })
+              }
+              size="sm"
+              type="button"
+            >
+              {t(
+                phase === "stopped"
+                  ? "tray.core.start"
+                  : canStart
+                    ? "tray.core.start"
+                    : "tray.core.restart",
+              )}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+
+      {/* Footer: gateway controls and the always-available actions. */}
+      <footer className="flex items-center justify-between gap-2 border-t bg-muted/40 px-4 py-3">
+        <div className="flex min-w-0 items-center gap-0.5">
+          {tray.gateway_controls && ready ? (
+            // Bare icon buttons, the same weight as the header's copy and
+            // settings controls; the destructive one only turns red on intent.
+            <div
+              aria-label={t("tray.gatewayControls")}
+              className="inline-flex items-center gap-1 text-muted-foreground"
+              role="group"
+            >
+              <IconButton
+                label={t("tray.core.restart")}
+                onClick={() => onAction({ kind: "core", op: "restart" })}
+                size="icon"
+              >
+                <RotateCcw aria-hidden="true" />
+              </IconButton>
+              <IconButton
+                className="hover:bg-danger-wash hover:text-destructive"
+                label={t("tray.core.stop")}
+                onClick={() => onAction({ kind: "core", op: "stop" })}
+                size="icon"
+              >
+                <Ban aria-hidden="true" />
+              </IconButton>
+            </div>
+          ) : null}
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          <Button
+            className="px-2 text-muted-foreground"
+            onClick={() => onAction({ kind: "quit" })}
+            type="button"
+            variant="ghost"
+          >
+            {t("tray.quit")}
+          </Button>
+          {/* Outlined, not filled: a solid primary block outweighs the
+              whole panel it closes. */}
+          <Button
+            onClick={() => onAction({ kind: "open" })}
+            type="button"
+            variant="outline"
+          >
+            {t("tray.open")}
+            <ArrowUpRight
+              aria-hidden="true"
+              className="text-muted-foreground"
+            />
+          </Button>
+        </div>
+      </footer>
+    </section>
+  );
+}

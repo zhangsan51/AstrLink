@@ -1,0 +1,23 @@
+# cargo-deny policy shared by the Rust crates under apps/. CI runs it from the
+# repository root for each crate:
+#   cargo deny --locked --manifest-path <crate>/Cargo.toml check advisories bans sources
+# License checks are intentionally not enabled.
+
+[advisories]
+# Fail rather than silently scan against an outdated RustSec database.
+maximum-db-staleness = "P30D"
+# Unmaintained notices fail only for direct dependencies; transitive ones come
+# from upstream stacks and are tracked there.
+unmaintained = "workspace"
+# Every ignore must name the affected crate and a reason.
+ignore = []
+
+[bans]
+multiple-versions = "allow"
+wildcards = "allow"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []
