@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// FileList is the file of an app directory, on Linux and Windows, that
+// FileList is the file of a portable app directory that
 // names the entries of the directory that its version installed, one per
 // line: astrlink-updatepack writes it into the app, and the updater rewrites it
 // with the entries of each update it installs. An update removes the

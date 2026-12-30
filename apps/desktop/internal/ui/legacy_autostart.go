@@ -29,7 +29,6 @@ type legacyAutostart struct {
 	// identifier and removeMyGo clean up a stale MyGo --mygo-opened-at-login
 	// entry under the bundle ID when autostart is disabled in preferences.
 	identifier string
-	xdgConfig  string
 	removeMyGo bool
 	// run removes the Windows Run entry; nil elsewhere.
 	run legacyRunEntries
@@ -43,14 +42,10 @@ type legacyRunEntries interface {
 }
 
 // files are the shell's entry files: a launch agent on macOS (the plugin
-// used launch agents, not login items) and an autostart desktop entry
-// under ~/.config on Linux, whatever XDG_CONFIG_HOME says.
+// used launch agents, not login items).
 func (l legacyAutostart) files() []string {
-	switch l.goos {
-	case "darwin":
+	if l.goos == "darwin" {
 		return []string{filepath.Join(l.home, "Library", "LaunchAgents", l.name+".plist")}
-	case "linux", "freebsd", "openbsd", "netbsd":
-		return []string{filepath.Join(l.home, ".config", "autostart", l.name+".desktop")}
 	}
 	return nil
 }
@@ -59,15 +54,8 @@ func (l legacyAutostart) myGoFiles() []string {
 	if !l.removeMyGo || l.identifier == "" || strings.ContainsAny(l.identifier, "/\\") {
 		return nil
 	}
-	switch l.goos {
-	case "darwin":
+	if l.goos == "darwin" {
 		return []string{filepath.Join(l.home, "Library", "LaunchAgents", l.identifier+".plist")}
-	case "linux", "freebsd", "openbsd", "netbsd":
-		config := l.xdgConfig
-		if !filepath.IsAbs(config) {
-			config = filepath.Join(l.home, ".config")
-		}
-		return []string{filepath.Join(config, "autostart", l.identifier+".desktop")}
 	}
 	return nil
 }

@@ -22,7 +22,6 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/base64"
-	"github.com/QuantumNous/astrlink/core/internal/acprelay"
 	"github.com/QuantumNous/astrlink/core/internal/buildinfo"
 	"github.com/QuantumNous/astrlink/core/internal/console"
 	"github.com/QuantumNous/astrlink/core/internal/coreapp"
@@ -31,10 +30,10 @@ import (
 	"github.com/QuantumNous/astrlink/core/internal/storage"
 )
 
-// The server edition is configured by these variables only, so a Docker
-// deployment needs nothing but its environment. The local key file is
-// localkey.EnvKeyFile and the password reset switch console.ResetVariable.
-// The console password is the raw password, set on the web page.
+// The server edition is configured by these variables only, so it needs
+// nothing but its environment. The local key file is localkey.EnvKeyFile
+// and the password reset switch console.ResetVariable. The console password
+// is the raw password, set on the web page.
 const (
 	envDataDir       = "ASTRLINK_DATA_DIR"
 	envListen        = "ASTRLINK_LISTEN"
@@ -145,18 +144,11 @@ func serve(
 	if err != nil {
 		return err
 	}
-	acp, err := acprelay.OpenHub(ctx, config.dataDirectory, passwordReset, core.acpHistory)
-	if err != nil {
-		return fmt.Errorf("configure remote ACP: %w", err)
-	}
-	defer acp.Close()
-	core.gateway.ValidACPCall = acp.ValidACPCall
 	inference, err := ingress.NewNetworkProduction(core.gateway)
 	if err != nil {
 		return fmt.Errorf("configure inference gate: %w", err)
 	}
 	webConsole, err := console.New(console.Config{
-		ACP:         acp,
 		RawPassword: core.rawVault, Control: core.control, Sessions: sessions, PasswordReset: passwordReset,
 	})
 	if err != nil {
@@ -292,12 +284,11 @@ func randomControlToken() (string, error) {
 	return base64.RawURLEncoding.EncodeToString(raw[:]), nil
 }
 
-// healthcheckTimeout bounds one probe; Docker's own default is 30 seconds.
+// healthcheckTimeout bounds one probe.
 const healthcheckTimeout = 5 * time.Second
 
 // runHealthcheck exits 0 when the server edition on this machine answers its
-// console status, and 1 otherwise. Docker reserves exit code 2, so usage
-// mistakes also exit 1.
+// console status, and 1 otherwise. Usage mistakes also exit 1.
 func runHealthcheck(args []string, lookup func(string) (string, bool), stderr io.Writer) int {
 	if len(args) > 0 {
 		fmt.Fprintln(stderr, "usage: astrlink-core healthcheck (reads "+envListen+")")

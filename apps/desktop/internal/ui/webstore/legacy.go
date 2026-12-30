@@ -90,10 +90,8 @@ func sources(goos, home string, getenv func(string) string, identifier string) [
 	isolated := identifier == instance.IsolatedIdentifier
 	previous := instance.Current(isolated)
 	nativeID := identifier
-	slug := "astrlink"
 	if isolated {
 		nativeID = "com.astrlink.desktop.dev"
-		slug = "astrlink-dev"
 	}
 	var list []source
 	switch goos {
@@ -121,21 +119,6 @@ func sources(goos, home string, getenv func(string) string, identifier string) [
 		add(identifier, "mygo", "localhost")
 		if nativeID != identifier {
 			add(nativeID, "mygo", "localhost")
-		}
-	case "linux":
-		data := getenv("XDG_DATA_HOME")
-		if !filepath.IsAbs(data) {
-			data = filepath.Join(home, ".local", "share")
-		}
-		add := func(id, scheme, host string) {
-			base := filepath.Join(data, id)
-			list = append(list, webKitSources(filepath.Join(base, "localstorage"), filepath.Join(base, "storage"), scheme, host)...)
-		}
-		add(identifier, "tauri", "localhost")
-		// WebKitGTK names its default data directory after g_get_prgname().
-		for _, dir := range []string{identifier, slug} {
-			add(dir, "mygo", "localhost")
-			add(dir, "http", "mygo.localhost")
 		}
 	}
 	return list

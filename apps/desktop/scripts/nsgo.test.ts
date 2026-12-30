@@ -213,11 +213,6 @@ function goTestOutput(args: string[], loginAction = "pass") {
 it.each([
   ["darwin-arm64", "./internal/platform/macos", "TestNonactivatingWindowPanel"],
   [
-    "linux-amd64",
-    "./internal/platform/linux",
-    "TestShowInactiveRefusesWithoutX11",
-  ],
-  [
     "windows-amd64",
     "./internal/platform/windows",
     "TestWebWithoutRuntimeReportsTheMissingEngine",
@@ -279,7 +274,6 @@ it.each([
     ]);
     const moduleArgs = execute.mock.calls[2][1];
     const filter = new RegExp(moduleArgs[moduleArgs.indexOf("-run") + 1]);
-    expect(filter.test("TestShowInactiveNeedsGTKConfirmation")).toBe(true);
     expect(filter.test("TestWindowFocused")).toBe(true);
     expect(filter.test("TestOrderFrontKeepsTheDockAnimation")).toBe(
       platform.startsWith("darwin-"),
@@ -427,7 +421,7 @@ it("retries a failed Go sidecar build before the next desktop build", async () =
     {
       root: fixture(),
       profile: desktopProfile(true, {}),
-      platform: "linux-amd64",
+      platform: "windows-amd64",
     },
     { execute, buildDesktop },
   );
@@ -451,7 +445,7 @@ it.each([false, true])(
       kill: vi.fn(),
     });
     const exited = vi.fn();
-    const done = stop(child, { platform: "linux" }).then(exited);
+    const done = stop(child, { platform: "darwin" }).then(exited);
     expect(child.stdin.end).toHaveBeenCalledWith("quit\n");
     expect(child.kill.mock.calls).toEqual([["SIGTERM"]]);
     await vi.advanceTimersByTimeAsync(7999);
@@ -550,9 +544,8 @@ it("uses the package version, disables framework updates, installers and opening
     "macos_arm64",
     "macos_x64",
     "windows_x64",
-    "linux_x64",
   ]);
-  expect(buildArgs("linux-amd64", profile).slice(0, -1)).toEqual([
+  expect(buildArgs("windows-amd64", profile).slice(0, -1)).toEqual([
     "tool",
     "nsgo",
     "build",
@@ -563,21 +556,11 @@ it("uses the package version, disables framework updates, installers and opening
     "-version",
     profile.version,
     "-target",
-    "linux_x64",
+    "windows_x64",
     "-output",
     "out",
     "-ldflags",
   ]);
-});
-
-it("normalizes the Linux host and retains only fresh resources", () => {
-  const work = fixture();
-  const payload = path.join(work, "out/AstrLink-1.0.0-linux_x64");
-  const dir = path.join(work, "build/linux-amd64");
-  mkdirSync(payload, { recursive: true });
-  writeFileSync(path.join(payload, "AstrLink"), "app");
-  normalize(work, dir, "linux-amd64", desktopProfile(false, {}));
-  expect(existsSync(path.join(dir, "astrlink"))).toBe(true);
 });
 
 it("ignores unchanged APFS clone events and triggers only on real edits or deletions", () => {

@@ -13,7 +13,7 @@ import path from "node:path";
 import { buildWorkers, workerCacheKey, workerFiles } from "./build-workers.mjs";
 
 const windows = "x86_64-pc-windows-msvc";
-const linux = "x86_64-unknown-linux-gnu";
+const darwin = "aarch64-apple-darwin";
 const temporary: string[] = [];
 
 function fixture(target: string) {
@@ -61,7 +61,7 @@ it("shares release workers only across matching sources, compiler, host and buil
   expect(() => workerCacheKey("", rust, env)).toThrow();
 });
 
-it.each([linux, "aarch64-apple-darwin", "x86_64-apple-darwin", windows])(
+it.each([darwin, "x86_64-apple-darwin", windows])(
   "skips Cargo only for an exact and complete hit on %s",
   (target) => {
     const { apps, files } = fixture(target);
@@ -82,13 +82,13 @@ it.each([linux, "aarch64-apple-darwin", "x86_64-apple-darwin", windows])(
 );
 
 it("rebuilds both workers when a cache entry is missing or empty", () => {
-  const { apps, files } = fixture(linux);
+  const { apps, files } = fixture(darwin);
   rmSync(files[0]);
   writeFileSync(files[1], "");
   const run = vi.fn((_cmd, args, { cwd }) => {
     writeFileSync(path.join(cwd, "target", "release", args.at(-1)), "rebuilt");
   });
-  buildWorkers(apps, linux, { reuse: true, run });
+  buildWorkers(apps, darwin, { reuse: true, run });
   expect(run).toHaveBeenCalledTimes(2);
   expect(files.map((file: string) => readFileSync(file, "utf8"))).toEqual([
     "rebuilt",

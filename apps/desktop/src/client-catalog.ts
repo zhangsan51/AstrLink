@@ -13,8 +13,6 @@ export function catalogClientIdByName(name: string) {
   return idsByName.get(name.toLowerCase());
 }
 
-export const acpClientIds = definitions.filter((c) => c.acp).map((c) => c.id);
-
 export const tokenClientIds = definitions
   .filter((c) => c.token)
   .map((c) => c.id);

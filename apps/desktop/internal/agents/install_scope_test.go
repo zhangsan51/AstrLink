@@ -35,7 +35,6 @@ func TestInstallsOnlySelectedToolsAndStartupPreservesScope(t *testing.T) {
 		{allSkills, []AgentToolID{ToolClaude, ToolPi}},
 		{allSkills, []AgentToolID{ToolDsh}},
 		{allSkills, []AgentToolID{ToolCodex}},
-		{[]AgentSkillID{SkillACPDelegate}, []AgentToolID{ToolCodex}},
 		{placeholderOnly, []AgentToolID{ToolClaude, ToolCodex}},
 	} {
 		home := t.TempDir()
@@ -342,7 +341,7 @@ func TestALaterSkillOnlyInstallKeepsTheEarlierCLIInstall(t *testing.T) {
 		}
 	}
 	codex := toolOf(Status(context), ToolCodex)
-	if !codex.skill(SkillAstrlinkDebug).Installed || !codex.skill(SkillRedactionPlaceholders).Installed || codex.skill(SkillACPDelegate).Installed || !codex.CLIAccessInstalled || !codex.GuardInstalled {
+	if !codex.skill(SkillAstrlinkDebug).Installed || !codex.skill(SkillRedactionPlaceholders).Installed || !codex.CLIAccessInstalled || !codex.GuardInstalled {
 		t.Fatalf("codex = %+v", codex)
 	}
 	// Startup still keeps the CLI the earlier install copied current.
@@ -401,39 +400,4 @@ func TestStartupRefreshesEveryBundleAndKeepsUserEdits(t *testing.T) {
 		}
 	}
 	_ = os.Remove
-}
-
-func TestRelaySkillAndNativeEditorHaveIndependentInstalls(t *testing.T) {
-	home := t.TempDir()
-	allDirs(t, home)
-	ctx := newContext(home)
-	mustWrite(t, ctx.CLISource, "launcher-one")
-	editor, err := InstallACPLauncher(home, ctx.CLISource)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Install(ctx, []AgentSkillID{SkillACPDelegate}, []AgentToolTarget{{ID: ToolCodex}}); err != nil {
-		t.Fatal(err)
-	}
-	installed := toolOf(Status(ctx), ToolCodex)
-	if !installed.skill(SkillACPDelegate).Installed || installed.CLIAccessInstalled || isFile(cliBinaryDest(home)) {
-		t.Fatal("delegation introduced unrelated debug access")
-	}
-	rendered := mustRead(t, filepath.Join(canonicalSkillDir(home, delegateBundle), "SKILL.md"))
-	if !strings.Contains(rendered, acpBinaryDest(home)) || strings.Contains(rendered, "{{ACP_CLI}}") {
-		t.Fatal("skill does not address the installed launcher")
-	}
-	if err := Uninstall(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if isFile(acpBinaryDest(home)) || !isFile(editor) {
-		t.Fatal("uninstall did not preserve the editor configuration")
-	}
-	mustWrite(t, ctx.CLISource, "launcher-two")
-	if err := SyncInstalledCLI(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if mustRead(t, editor) != "launcher-two" || isFile(acpBinaryDest(home)) {
-		t.Fatal("editor-only launcher was not updated independently")
-	}
 }

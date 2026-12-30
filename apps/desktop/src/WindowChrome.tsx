@@ -16,10 +16,7 @@ import { createPortal } from "react-dom";
 import {
   type DesktopPlatform,
   type WindowControl,
-  type WindowControlLayout,
   getDesktopPlatform,
-  loadLinuxWindowControlLayout,
-  parseLinuxDecorationLayout,
 } from "./window-chrome";
 import { i18n } from "./i18n";
 import { cn } from "@/lib/utils";
@@ -127,18 +124,13 @@ export function WindowChrome({
   );
   const [windowState, setWindowState] =
     useState<WindowState>(initialWindowState);
-  const [linuxLayout, setLinuxLayout] = useState<WindowControlLayout>(() =>
-    parseLinuxDecorationLayout(null),
-  );
   const layout =
-    platform === "linux"
-      ? linuxLayout
-      : platform === "windows"
-        ? {
-            start: [],
-            end: ["minimize", "maximize", "close"] satisfies WindowControl[],
-          }
-        : { start: [], end: [] };
+    platform === "windows"
+      ? {
+          start: [],
+          end: ["minimize", "maximize", "close"] satisfies WindowControl[],
+        }
+      : { start: [], end: [] };
   // macOS draws its traffic lights at the start. When every control sits at
   // the end, the page lays out its brand under the bar's empty start.
   const controlSide =
@@ -201,21 +193,6 @@ export function WindowChrome({
   }, [appWindow]);
 
   useEffect(() => {
-    if (platform !== "linux") return;
-    let active = true;
-    void loadLinuxWindowControlLayout()
-      .then((layout) => {
-        if (active) setLinuxLayout(layout);
-      })
-      .catch((error: unknown) => {
-        console.error("Unable to read Linux window decoration layout", error);
-      });
-    return () => {
-      active = false;
-    };
-  }, [platform]);
-
-  useEffect(() => {
     if (platform === "browser") return;
     const root = document.documentElement;
     root.dataset.windowFullscreen = String(windowState.fullscreen);
@@ -268,7 +245,6 @@ export function WindowChrome({
         className={cn(
           "flex h-full items-center [--app-region:no-drag]",
           placement === "start" ? "col-start-1" : "col-start-3",
-          platform === "linux" && "gap-[3px] px-1.5",
         )}
         data-placement={placement}
         data-slot="window-controls"
@@ -287,11 +263,6 @@ export function WindowChrome({
                 platform === "windows" &&
                   control === "close" &&
                   "hover:bg-destructive hover:text-destructive-foreground",
-                platform === "linux" &&
-                  "size-[34px] rounded-full hover:bg-foreground/8 hover:text-foreground",
-                platform === "linux" &&
-                  control === "close" &&
-                  "hover:bg-danger-wash hover:text-danger-foreground",
               )}
               data-control={control}
               data-slot="window-control"

@@ -158,11 +158,10 @@ func TestWindowsTrayDoubleClickOpensAndRestoresMain(t *testing.T) {
 
 func TestNativeTrayRoutes(t *testing.T) {
 	for _, tc := range []struct{ id, page string }{
-		{"open", ""}, {"settings", "settings"}, {"usage.failures", "failedToday"}, {"privacy.open", "privacyOverview"}, {"raw.open", ""}, {"acp.activity", acpActivityPage}, {"acp.changes", "acpChanges"},
+		{"open", ""}, {"settings", "settings"}, {"usage.failures", "failedToday"}, {"privacy.open", "privacyOverview"}, {"raw.open", ""},
 	} {
 		t.Run(tc.id, func(t *testing.T) {
 			f := nativeTray(t, core.View{Phase: core.PhaseReady, PendingRawAccess: 1})
-			f.a.tray.setACPPending(1, 1)
 			panel := f.click(t)
 			if len(f.m.Opened) != 1 || !panel.Exists("id:tray.plan.ag.w0") || panel.Find("id:tray.usage.requests").Text != "2,345" {
 				t.Fatal("missing initial panel data")
@@ -180,9 +179,6 @@ func TestNativeTrayRoutes(t *testing.T) {
 			}
 			if page := f.a.tray.takeNavigation(); deref(page) != tc.page || (page == nil) != (tc.page == "") || f.a.tray.takeNavigation() != nil {
 				t.Fatalf("unexpected navigation %v", page)
-			}
-			if strings.HasPrefix(tc.id, "acp.") && (Tray{f.a}).TrayAction(TrayAction{Kind: TrayNavigate, Page: tc.page}) == nil {
-				t.Fatal("private link exposed by RPC")
 			}
 		})
 	}
@@ -216,27 +212,6 @@ func TestNativeTrayPrivacyNavigation(t *testing.T) {
 				t.Fatalf("privacy opened %q, want %q", got, tc.page)
 			}
 		})
-	}
-}
-
-func TestNativeTrayACPNotices(t *testing.T) {
-	f := nativeTray(t, core.View{Phase: core.PhaseReady})
-	panel := f.click(t)
-	turn, config := acpPermission{turn: "turn", id: "a"}, acpPermission{turn: "config-b", id: "b"}
-	var previous map[string]string
-	for _, tc := range []struct {
-		items             []acpPermission
-		activity, changes bool
-	}{
-		{[]acpPermission{turn}, true, false}, {[]acpPermission{config}, false, true}, {[]acpPermission{turn, config}, true, true}, {nil, false, false},
-	} {
-		f.run(func() { previous = f.a.updateACPNotices(t.Context(), previous, tc.items) })
-		f.m.WaitUntil(time.Second, func() bool {
-			return panel.Exists("id:tray.acp.activity") == tc.activity && panel.Exists("id:tray.acp.changes") == tc.changes
-		})
-		if f.a.tray.currentModel().Icon != TrayReady || f.a.badges.total() != len(tc.items) {
-			t.Fatal("ACP changed the tray icon or badge total")
-		}
 	}
 }
 
@@ -438,11 +413,10 @@ func TestNativeTrayDiscardsStaleDigest(t *testing.T) {
 		t.Fatal("previous preferences overwrote current data")
 	}
 	gen, coreGen = c.sourceGeneration, c.coreGeneration
-	c.acpTurns, c.acpConfigs = 3, 2
 	c.mu.Lock()
 	c.clearCoreLocked()
 	c.mu.Unlock()
-	if stored, plansStored := c.storeDigest(gen, coreGen, 0, stale, time.Time{}, f.clock.Now()); stored || plansStored || c.digest != nil || !c.digestAt.IsZero() || c.acpTurns+c.acpConfigs != 0 || !c.widgetReadAt.IsZero() {
+	if stored, plansStored := c.storeDigest(gen, coreGen, 0, stale, time.Time{}, f.clock.Now()); stored || plansStored || c.digest != nil || !c.digestAt.IsZero() || !c.widgetReadAt.IsZero() {
 		t.Fatal("previous Core overwrote current data")
 	}
 	if stored, _ := c.storeDigest(c.sourceGeneration, c.coreGeneration, 0, previous, time.Time{}, time.Time{}); !stored || c.digest != previous {

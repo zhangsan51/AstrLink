@@ -17,7 +17,7 @@ Agent 打造的本地隐私网关：敏感信息在发送给模型之前，先�
 
 请求发往上游前，AstrLink 可在本地按策略识别密钥、邮箱、手机号等敏感内容，并提醒、拦截或脱敏；模型返回的脱敏内容也可在本地还原，Agent 照常工作。
 
-AstrLink 是一款开源桌面应用，支持 macOS、Windows 和 Linux，统一接入已有的订阅与 API，提供模型路由和调用记录。
+AstrLink 是一款开源桌面应用，支持 macOS 和 Windows，统一接入已有的订阅与 API，提供模型路由和调用记录。
 
 [开始使用](#开始使用) · [本地隐私保护](#本地隐私保护) ·
 [使用指南](docs/guides/README.md) · [参与开发](CONTRIBUTING.md)
@@ -69,7 +69,6 @@ AstrLink 是一款开源桌面应用，支持 macOS、Windows 和 Linux，统一
 | ------- | ---------------------------------------------------- |
 | macOS   | Apple Silicon / Intel，macOS 13.4 或更新版本         |
 | Windows | x64 `.exe` 安装程序；安装过程中可能需要下载 WebView2 |
-| Linux   | x64 `.deb`，Debian 12 或兼容的新版本发行版           |
 
 本地隐私模型按需下载或导入，安装包不包含模型权重。
 

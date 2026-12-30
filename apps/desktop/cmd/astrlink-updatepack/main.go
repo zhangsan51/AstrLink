@@ -89,17 +89,13 @@ func (p packer) entries() ([]string, error) {
 	switch p.target {
 	case "darwin-amd64", "darwin-arm64":
 		return []string{"AstrLink.app"}, nil
-	case "windows-amd64", "linux-amd64":
+	case "windows-amd64":
 		b, err := os.ReadFile(filepath.Join(p.dir, archive.FileList))
 		if err != nil {
 			return nil, err
 		}
 		entries := archive.ParseFileList(b)
-		exe := "astrlink"
-		if p.target == "windows-amd64" {
-			exe = "AstrLink.exe"
-		}
-		if !slices.Contains(entries, exe) {
+		if !slices.Contains(entries, "AstrLink.exe") {
 			return nil, errors.New("ownership list missing executable")
 		}
 		return append(entries, archive.FileList), nil

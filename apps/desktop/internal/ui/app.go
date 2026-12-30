@@ -1,4 +1,4 @@
-package ui
+﻿package ui
 
 import (
 	"context"
@@ -46,7 +46,6 @@ type App struct {
 	deferredStartup    atomic.Bool
 	setDockVisible     func(bool)
 	badges             approvalBadges
-	acpNotices         acpNotices
 	pluginPresentation pluginPresentation
 	credentialApproval *credentialSession // ordered shell callback worker only
 	rawNotice          rawNotice
@@ -97,8 +96,6 @@ func (a *App) notificationAction(caller control.Caller, event shell.Notification
 	switch event.ActionID {
 	case "open":
 		a.notificationPressed(event.NotificationID)
-	case "deny":
-		a.acpNotices.deny(shell.Context(), caller, event.NotificationID)
 	}
 }
 
@@ -115,10 +112,6 @@ func (a *App) notificationPressed(id string) {
 		a.openCredentialApproval(id)
 	case strings.HasPrefix(id, resetCreditNotificationPrefix):
 		a.tray.navigate("list")
-	case strings.HasPrefix(id, acpPermissionPrefix+"config-"):
-		a.tray.navigate("acpChanges")
-	case strings.HasPrefix(id, acpPermissionPrefix):
-		a.tray.navigate(acpActivityPage)
 	}
 }
 
@@ -141,7 +134,6 @@ func (a *App) startBackground() {
 	a.tray.start(ctx)
 	a.applyQuotaHotkey()
 	shell.Current().Observe(a.watchResetCredits)
-	shell.Current().Observe(a.watchACPPermissions)
 	// The native pet can run at silent login without creating any WebView.
 	a.startToys(ctx, time.Now)
 	lock := a.sessionLock()
@@ -181,7 +173,6 @@ func (a *App) removeLegacyAutostart() {
 		home:       home,
 		name:       a.h.Instance().Name(),
 		identifier: buildinfo.Current().NativeID,
-		xdgConfig:  os.Getenv("XDG_CONFIG_HOME"),
 		removeMyGo: !a.prefs().Autostart,
 		run:        a.legacyRun,
 	}
@@ -346,6 +337,12 @@ func (a *App) lookup(label string) ReclaimedWindow {
 }
 
 func windowByLabel(label string) *shell.Surface { return shell.Lookup(label) }
+
+// mainFocused reports whether the main window is visible and focused.
+func (a *App) mainFocused() bool {
+	w := a.h.MainWindow()
+	return w != nil && w.IsVisible() && w.IsFocused()
+}
 
 // windowClosed forgets a window that closed and builds it again when a
 // show arrived while it was released.

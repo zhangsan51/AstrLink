@@ -147,18 +147,18 @@ func TestNativePanelPlacement(t *testing.T) {
 		place, anchor, transparent bool
 	}{
 		{"anchored", true, true, true},
-		{"X11", true, false, false},
-		{"Wayland", false, true, true},
+		{"unplaced", true, false, true},
+		{"unanchored", false, true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			m, _, router := testAppOn(t, core.OSLinux)
+			m, _, router := testAppOn(t, core.OSWindows)
 			primary := Rectangle{20, 40, 1000, 720}
 			secondary := Rectangle{-960, 30, 960, 690}
 			bounds := func(r Rectangle) core.Bounds {
 				return core.Bounds{Origin: core.Point{X: core.Points(r.X), Y: core.Points(r.Y)}, Size: core.Size{Width: core.Points(r.Width), Height: core.Points(r.Height)}}
 			}
 			m.SetEnvironment(core.Environment{
-				OS: core.OSLinux, Idiom: core.IdiomDesktop,
+				OS: core.OSWindows, Idiom: core.IdiomDesktop,
 				WindowCapabilities: desktop.WindowCapabilities{Place: tc.place, Transparent: tc.transparent},
 				Displays: []core.DisplayInfo{
 					{ID: "left", Frame: bounds(Rectangle{-960, 0, 960, 720}), VisibleFrame: bounds(secondary), Scale: 2},

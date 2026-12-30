@@ -90,49 +90,8 @@ func TestLegacyLeftoverWindowsCaseAliases(t *testing.T) {
 	const name = ".Bin.old-2026"
 	if !isLegacyUpdateLeftover("windows", name, []string{"bin"}) ||
 		isLegacyUpdateLeftover("windows", name, []string{"bin", ".BIN.old-2026"}) ||
-		isLegacyUpdateLeftover("linux", name, []string{"bin"}) {
+		isLegacyUpdateLeftover("darwin", name, []string{"bin"}) {
 		t.Fatal("legacy cleanup did not respect platform name matching")
-	}
-}
-
-func TestLauncherArgsPreserveLoginBeforeNSGoFiltering(t *testing.T) {
-	const launcher = "/opt/astrlink/astrlink-launch"
-	const marker = "--nsgo-launched-at-login"
-	filtered := []string{"astrlink", "--profile", "A B"}
-	for _, tc := range []struct {
-		cmdline string
-		want    []string
-	}{
-		{"astrlink\x00" + marker + "\x00", []string{launcher, marker}},
-		{"/usr/bin/astrlink\x00--profile\x00A B\x00" + marker + "\x00\x00", []string{launcher, "--profile", "A B", marker, ""}},
-		{"astrlink\x00", []string{launcher}},
-		{"", []string{launcher, "--profile", "A B"}},
-		{"truncated\x00--nsgo-laun", []string{launcher, "--profile", "A B"}},
-	} {
-		if got := launcherArgs(launcher, []byte(tc.cmdline), filtered); !slices.Equal(got, tc.want) {
-			t.Errorf("launcherArgs(%q) = %q, want %q", tc.cmdline, got, tc.want)
-		}
-	}
-}
-
-func TestDesktopInitKeepsLauncherEnvironment(t *testing.T) {
-	values := []string{
-		"ASTRLINK_ORIGINAL_LIBS=/session/lib", "ASTRLINK_ORIGINAL_DATA=/session/share",
-		"LD_LIBRARY_PATH=/bundle/lib:/session/lib", "XDG_DATA_DIRS=/bundle/share:/session/share",
-	}
-	if os.Getenv("ASTRLINK_TEST_LAUNCHER") == "1" {
-		for _, item := range values {
-			if !slices.Contains(os.Environ(), item) {
-				t.Errorf("desktop initialization lost %s", item)
-			}
-		}
-		return
-	}
-	// Start a fresh desktop package init with the launcher's native environment.
-	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestDesktopInitKeepsLauncherEnvironment$")
-	cmd.Env = append(append(os.Environ(), "ASTRLINK_TEST_LAUNCHER=1"), values...)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("desktop init: %v\n%s", err, out)
 	}
 }
 
@@ -531,19 +490,6 @@ func TestMacOSReplaceBundleReusesDockTileAndOmitsEmptyArgs(t *testing.T) {
 	}
 }
 
-func TestDesktopExecQuoting(t *testing.T) {
-	for exe, want := range map[string]string{
-		"/opt/My App/astrlink-launch":  `Exec="/opt/My App/astrlink-launch"`,
-		"/opt/100% %U/astrlink-launch": `Exec="/opt/100%% %%U/astrlink-launch"`,
-		"/opt/\"$HOME\"/astrlink":      `Exec="/opt/\\"\\$HOME\\"/astrlink"`,
-		"/opt/\\`/astrlink":            "Exec=\"/opt/" + strings.Repeat("\\", 6) + "`/astrlink\"",
-	} {
-		if got := desktopExec(exe); got != want {
-			t.Errorf("desktopExec(%q) = %q, want %q", exe, got, want)
-		}
-	}
-}
-
 func TestBundleSignatures(t *testing.T) {
 	for _, mode := range []string{"absent", "present", "bad-app", "bad-widget", "not-directory"} {
 		t.Run(mode, func(t *testing.T) {
@@ -602,8 +548,8 @@ func TestFilePlanWindowsCaseAliases(t *testing.T) {
 		t.Fatalf("case alias accepted: %v", err)
 	}
 	plan.New = nil
-	if err := plan.addEntry("linux", target, "Bin"); err == nil {
-		t.Fatal("unowned case variant accepted on Linux")
+	if err := plan.addEntry("darwin", target, "Bin"); err == nil {
+		t.Fatal("unowned case variant accepted")
 	}
 }
 

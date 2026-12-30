@@ -150,7 +150,6 @@ export function About({
       {
         macos: "macOS",
         windows: "Windows",
-        linux: "Linux",
         browser: t("about.browser"),
       } as Record<string, string>
     )[snapshot.platform] ?? snapshot.platform;

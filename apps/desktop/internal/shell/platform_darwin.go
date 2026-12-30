@@ -33,7 +33,3 @@ func (s *Surface) WithNativeWindow(fn func(uintptr)) {
 		}
 	})
 }
-
-func DecorationLayout() *string { return nil }
-
-func hasInactiveHint() bool { return true }

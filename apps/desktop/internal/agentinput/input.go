@@ -202,7 +202,7 @@ func Parse(data []byte) (*Request, error) {
 	if t.Program == "sudo" || t.Program == sudoPath {
 		// sudo owns the password prompt. The request supplies only the command
 		// to run, never sudo options, field labels or an alternate recipient.
-		if (runtime.GOOS != "darwin" && runtime.GOOS != "linux" && runtime.GOOS != "windows") || t.Type != Terminal || len(t.Args) == 0 ||
+		if (runtime.GOOS != "darwin" && runtime.GOOS != "windows") || t.Type != Terminal || len(t.Args) == 0 ||
 			s.Fields != nil || t.Prompt != nil || t.Prompts != nil || t.Stdin != nil {
 			return nil, ErrInvalid
 		}

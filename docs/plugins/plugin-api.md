@@ -303,7 +303,7 @@ apiVersion 2 的钩子可以写成
 - 数据目录最多 1 GiB，超出的写入报 `ENOSPC`。
 - 一次调用里打开的文件描述符在调用结束时关闭。
 - apiVersion
-  2 插件在 Linux 和 macOS 上，数据目录里的读写、`stat`、`readdir`、`mkdir`、`rm`、`cp`、`rename`
+  2 插件在 macOS 和 Windows 上，数据目录里的读写、`stat`、`readdir`、`mkdir`、`rm`、`cp`、`rename`
   和 `glob` 由 moejs 的 `node:fs`
   完成；安装目录和其余操作（文件描述符、流、`chmod`
   等）由网关处理，行为都以 Node 为准。

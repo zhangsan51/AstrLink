@@ -68,13 +68,13 @@ func decodeWSLOutput(data []byte) string {
 	return strings.TrimLeft(text, "\ufeff")
 }
 
-// parseWSLNames reads `wsl.exe --list --quiet`, skipping Docker Desktop's
-// internal distributions and any name that cannot be a share path segment.
+// parseWSLNames reads `wsl.exe --list --quiet`, skipping any name that
+// cannot be a share path segment.
 func parseWSLNames(output string) []string {
 	var names []string
 	for _, line := range strings.Split(output, "\n") {
 		name := strings.TrimFunc(line, func(c rune) bool { return unicode.IsSpace(c) || c == 0 })
-		if name == "" || name == "." || name == ".." || strings.HasPrefix(name, "docker-desktop") ||
+		if name == "" || name == "." || name == ".." ||
 			strings.IndexFunc(name, func(c rune) bool { return unicode.IsControl(c) || strings.ContainsRune(`\/:*?"<>|`, c) }) >= 0 {
 			continue
 		}

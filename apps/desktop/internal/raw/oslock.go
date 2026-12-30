@@ -8,10 +8,8 @@ import (
 
 // The raw unlock and every agent grant end when the operator leaves the
 // computer: on sleep, on the screen lock and, on macOS, on a switch to
-// another account. Linux reports the screen lock through logind's own
-// session as well as the screen saver, since a lock started by loginctl or
-// the display manager reaches no screen saver. Without a session bus or
-// logind the unlock ends with Core's idle timeout only.
+// another account. Without a screen-lock observer the unlock ends with
+// Core's idle timeout only.
 
 // lockTimeout bounds the lock request; the computer may be going to sleep.
 const lockTimeout = 10 * time.Second

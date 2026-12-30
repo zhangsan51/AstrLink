@@ -47,8 +47,8 @@ describe("desktop client compatibility", () => {
       new URL("./bindings.ts", import.meta.url),
       "utf8",
     );
-    expect(source.match(/^export interface /gm)).toHaveLength(88);
-    expect(source.match(/^export type /gm)).toHaveLength(38);
+    expect(source.match(/^export interface /gm)).toHaveLength(81);
+    expect(source.match(/^export type /gm)).toHaveLength(37);
   });
 
   it("exposes only credential history, pending focus and revocation to WebViews", () => {
@@ -80,18 +80,6 @@ describe("desktop client compatibility", () => {
     send.mockResolvedValueOnce(browserUpdateSnapshot());
     await downloadAppUpdate();
     expect(send).toHaveBeenLastCalledWith("Release.DownloadAppUpdate", null);
-  });
-
-  it("passes the selected role and client scope to the native connection handler", () => {
-    const request: bindings.ConnectionRequest = {
-      client: "lody",
-      action: "connect",
-      mode: "mcp",
-      workspace: "personal",
-      roleId: "review",
-    };
-    commandTable.acp_relay_client({ request });
-    expect(send).toHaveBeenLastCalledWith("AgentTools.RelayClient", request);
   });
 
   it("passes the selected IP separately from the local preview session", () => {

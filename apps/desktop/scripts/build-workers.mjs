@@ -25,7 +25,7 @@ export function rustHost(
 }
 
 // Only the files shipped with the app belong in the release cache. The
-// macOS and Linux runtime libraries are staged from pinned packages separately.
+// macOS runtime libraries are staged from pinned packages separately.
 export function workerFiles(target) {
   const windows = target.includes("windows");
   return crates.flatMap((crate) => {

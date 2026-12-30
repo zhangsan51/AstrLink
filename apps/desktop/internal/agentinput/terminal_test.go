@@ -110,7 +110,7 @@ func TestWaitForOneLivePrompt(t *testing.T) {
 		t.Fatal(err)
 	}
 	modes := []string{"stdin", "askpass", "mismatch", "deny", "retry", "no-input"}
-	if runtime.GOOS == "darwin" || runtime.GOOS == "linux" {
+	if runtime.GOOS == "darwin" {
 		modes = append(modes, "sudo-askpass", "sudo-deny", "sudo-retry", "sudo-no-input", "sudo-mismatch")
 	}
 	for _, name := range modes {

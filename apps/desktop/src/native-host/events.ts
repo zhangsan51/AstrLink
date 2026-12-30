@@ -11,7 +11,6 @@ export const eventTable = {
   "trajectory-inspector:select": events.trajectoryInspectorSelect,
   "raw-sealing-changed": events.rawSealingChanged,
   "local-client-status": events.localClientStatus,
-  "acp-permissions": events.acpPermissions,
   "display-currency-changed": events.displayCurrencyChanged,
   "quota-display-mode-changed": events.quotaDisplayModeChanged,
   "quota-panel-hotkey-changed": events.quotaPanelHotkeyChanged,

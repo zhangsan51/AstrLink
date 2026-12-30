@@ -9,8 +9,7 @@ export type AgentToolId = AgentToolID;
 export type AgentSkillId =
   | "astrlink-debug"
   | "astrlink-private-input"
-  | "redaction-placeholders"
-  | "acp-delegate";
+  | "redaction-placeholders";
 
 /**
  * How the host is kept away from AstrLink's local files: enforced deny rules
@@ -100,7 +99,6 @@ export interface AgentInstallReceipt {
 export const SKILL_IDS: readonly AgentSkillId[] = [
   "astrlink-debug",
   "redaction-placeholders",
-  "acp-delegate",
   "astrlink-private-input",
 ];
 const GUARD_KINDS: readonly AgentGuardKind[] = [
@@ -327,9 +325,7 @@ export function toolLabelKey(id: AgentToolId): AgentToolId {
   return id;
 }
 
-export const installableSkills = SKILL_IDS.filter(
-  (id) => id !== "acp-delegate",
-);
+export const installableSkills = SKILL_IDS;
 // A separate opt-in. A debug install neither starts the request socket nor
 // becomes incomplete when the user chooses not to install this skill.
 export const debugSkills = installableSkills.filter(

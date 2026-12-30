@@ -250,7 +250,7 @@ describe("agent-install-model", () => {
   });
 });
 
-it("accepts optional delegation settings and validates approval modes", () => {
+it("accepts optional skill settings and validates approval modes", () => {
   const parse = (approval: string) =>
     parseAgentInstallStatus({
       ...status,
@@ -260,12 +260,12 @@ it("accepts optional delegation settings and validates approval modes", () => {
           id: "pi",
           skills: [
             {
-              id: "acp-delegate",
+              id: "redaction-placeholders",
               installed: true,
               preview_paths: ["/skills"],
               approval,
               pi_extension: true,
-              pi_extension_path: "/example/extensions/astrlink-acp.js",
+              pi_extension_path: "/example/extensions/astrlink.js",
             },
           ],
         },

@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, macos-latest, macos-15-intel, windows-latest]
+        os: [macos-latest, macos-15-intel, windows-latest]
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -114,7 +114,7 @@ jobs:
 
   go-race:
     name: Go race tests
-    runs-on: ubuntu-24.04
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -258,9 +258,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Linux x64
-            os: ubuntu-22.04
-            platform: linux-amd64
           - name: macOS
             os: macos-latest
             platform: darwin-arm64
@@ -324,7 +321,7 @@ jobs:
             apps/classifier-worker
           cache-directories: apps/privacy-worker/target/onnxruntime
       - name: Check desktop Go formatting
-        if: runner.os == 'Linux'
+        if: runner.os == 'macOS'
         shell: bash
         run: |
           unformatted="$(gofmt -l .)"
@@ -405,80 +402,6 @@ jobs:
         run: >-
           bun ../../scripts/check-no-production-models.mjs --packaged
           build/${{ matrix.platform }}/AstrLink.app
-      - name: Extract and inspect packaged Linux application contents
-        if: env.ASTRLINK_CI_BUILD_ARTIFACTS == 'true' && runner.os == 'Linux'
-        shell: bash
-        run: |
-          bundle_scan_dir="$RUNNER_TEMP/astrlink-bundle-scan"
-          mkdir -p "$bundle_scan_dir"
-          for archive in build/linux-amd64/*.deb; do
-            dpkg-deb -x "$archive" "$bundle_scan_dir"
-            dependencies="$(dpkg-deb --field "$archive" Depends)"
-            for dependency in 'libc6 (>= 2.36)' 'libstdc++6 (>= 12)' 'libgcc-s1'; do
-              if [[ "$dependencies" != *"$dependency"* ]]; then
-                echo "Missing model runtime package dependency: $dependency" >&2
-                exit 1
-              fi
-            done
-          done
-          bun ../../scripts/check-no-production-models.mjs --packaged "$bundle_scan_dir"
-
-          app="$bundle_scan_dir/opt/astrlink"
-          runtime="$app/onnxruntime/libonnxruntime.so.1.23.2"
-          if [[ ! -f "$runtime" ]]; then
-            echo "Missing packaged Linux ONNX Runtime: $runtime" >&2
-            exit 1
-          fi
-
-          worker="$app/bin/astrlink-privacy-worker"
-          classifier="$app/bin/astrlink-classifier-worker"
-          core="$app/bin/astrlink-core"
-          desktop="$app/astrlink"
-          for executable in "$worker" "$classifier" "$core" "$desktop"; do
-            if [[ ! -x "$executable" ]]; then
-              echo "Missing packaged executable: $executable" >&2
-              exit 1
-            fi
-          done
-
-          if readelf -d "$worker" | grep -Fq "libonnxruntime"; then
-            echo "Linux privacy worker must load ONNX Runtime dynamically." >&2
-            exit 1
-          fi
-          if readelf -d "$classifier" | grep -Fq "libonnxruntime"; then
-            echo "Linux classifier worker must load ONNX Runtime dynamically." >&2
-            exit 1
-          fi
-
-          for executable in "$worker" "$classifier" "$core" "$desktop" "$runtime"; do
-            if ldd "$executable" 2>&1 | grep -F 'not found'; then
-              echo "$executable has unresolved shared libraries." >&2
-              exit 1
-            fi
-            maximum_glibcxx="$(
-              readelf --version-info "$executable" |
-                sed -n 's/.*Name: GLIBCXX_\([0-9][0-9.]*\).*/\1/p' |
-                sort -V |
-                tail -n 1
-            )"
-            if [[ -n "$maximum_glibcxx" && "$(printf '%s\n' "$maximum_glibcxx" "3.4.30" | sort -V | tail -n 1)" != "3.4.30" ]]; then
-              echo "$executable requires GLIBCXX_$maximum_glibcxx, newer than Debian 12's libstdc++6." >&2
-              exit 1
-            fi
-            maximum_glibc="$(
-              readelf --version-info "$executable" |
-                sed -n 's/.*Name: GLIBC_\([0-9][0-9.]*\).*/\1/p' |
-                sort -V |
-                tail -n 1
-            )"
-            if [[ -z "$maximum_glibc" ]]; then
-              continue
-            fi
-            if [[ "$(printf '%s\n' "$maximum_glibc" "2.36" | sort -V | tail -n 1)" != "2.36" ]]; then
-              echo "$executable requires GLIBC_$maximum_glibc, newer than Debian 12." >&2
-              exit 1
-            fi
-          done
       - name: Extract and inspect packaged Windows application contents
         if: env.ASTRLINK_CI_BUILD_ARTIFACTS == 'true' && runner.os == 'Windows'
         shell: pwsh
@@ -523,7 +446,5 @@ jobs:
           name: astrlink-desktop-${{ runner.os }}-${{ runner.arch }}
           path: |
             apps/desktop/astrlink-desktop-*.tar.gz
-            apps/desktop/build/linux-amd64/*.deb
-            apps/desktop/build/linux-amd64/*.tar.gz
             apps/desktop/build/windows-amd64/astrlink-setup-*.exe
           if-no-files-found: error

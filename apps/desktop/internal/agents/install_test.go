@@ -120,7 +120,6 @@ func assertRealSkillCopy(t *testing.T, home string, bundle *skillBundle, dir str
 	hashes := managedHashes(t, dir)
 	for _, file := range bundle.files {
 		rendered := strings.ReplaceAll(file.contents, cliPlaceholder, cliCommand(Local(home)))
-		rendered = strings.ReplaceAll(rendered, "{{ACP_CLI}}", quoteCLI(acpBinaryDest(home), Local(home).Windows()))
 		if got := mustRead(t, filepath.Join(dir, file.relative)); got != rendered {
 			t.Fatalf("%s differs", file.relative)
 		}
@@ -131,7 +130,7 @@ func assertRealSkillCopy(t *testing.T, home string, bundle *skillBundle, dir str
 }
 
 func TestBundlesMatchTheRepository(t *testing.T) {
-	for _, bundle := range []*skillBundle{debugBundle, placeholderBundle, delegateBundle, privateInputBundle} {
+	for _, bundle := range []*skillBundle{debugBundle, placeholderBundle, privateInputBundle} {
 		root := filepath.Join("..", "..", "..", "..", "agent-bundle", bundle.name)
 		var onDisk []string
 		err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
@@ -476,7 +475,7 @@ func TestInstallAndUninstallDetectedTools(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantSkills := []ReceiptSkill{{SkillAstrlinkDebug, debugBundle.version}, {SkillRedactionPlaceholders, placeholderBundle.version}, {SkillACPDelegate, delegateBundle.version}, {SkillPrivateInput, privateInputBundle.version}}
+	wantSkills := []ReceiptSkill{{SkillAstrlinkDebug, debugBundle.version}, {SkillRedactionPlaceholders, placeholderBundle.version}, {SkillPrivateInput, privateInputBundle.version}}
 	if !reflect.DeepEqual(receipt.Skills, wantSkills) {
 		t.Fatalf("skills = %v", receipt.Skills)
 	}

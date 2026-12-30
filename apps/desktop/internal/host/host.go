@@ -444,7 +444,7 @@ func notify(title, body string) {
 }
 
 // PlatformName is the OS as the frontend names it
-// (window.__ASTRLINK_DESKTOP_PLATFORM__): macos, linux or windows.
+// (window.__ASTRLINK_DESKTOP_PLATFORM__): macos or windows.
 func PlatformName() string {
 	if runtime.GOOS == "darwin" {
 		return "macos"
@@ -603,7 +603,3 @@ func (h *Host) updatePreferences(values prefs.Preferences) error {
 	ThemePreferenceChanged.Broadcast(string(values.Theme))
 	return nil
 }
-
-// decorationLayout is GTK's button layout, as gtk-decoration-layout spells
-// it, on Linux.
-func decorationLayout() *string { return shell.DecorationLayout() }

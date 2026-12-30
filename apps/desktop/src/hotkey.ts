@@ -60,7 +60,7 @@ export function formatHotkey(
     ctrl: "Ctrl",
     alt: mac ? "Option" : "Alt",
     shift: "Shift",
-    meta: mac ? "Cmd" : platform === "windows" ? "Win" : "Super",
+    meta: mac ? "Cmd" : "Win",
     space: "Space",
   };
   return shortcut

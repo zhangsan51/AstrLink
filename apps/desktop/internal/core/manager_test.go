@@ -6,8 +6,6 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -48,13 +46,6 @@ func newTestManager(t *testing.T) (*Manager, *fakeSessions) {
 	m.sessions = sessions
 	m.resolveKey = func(string) keystore.ResolvedKey { return keystore.ResolvedKey{Storage: keystore.StorageFile} }
 	resources := t.TempDir()
-	onnx := linuxONNXRuntimePath(resources)
-	if err := os.MkdirAll(filepath.Dir(onnx), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(onnx, []byte("runtime"), 0o644); err != nil {
-		t.Fatal(err)
-	}
 	m.locate = func() (string, string, error) { return "astrlink-core", resources, nil }
 	m.attachJob = func(int) (processTree, error) { return nil, nil }
 	return m, sessions

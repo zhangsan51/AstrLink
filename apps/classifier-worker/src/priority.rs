@@ -4,11 +4,10 @@
 
 use ort::session::builder::SessionBuilder;
 
-/// Runs first in `main`, before ONNX Runtime starts any thread. Linux keeps
-/// nice per thread and a new thread copies its creator's; a Windows priority
-/// class covers every thread in the process.
+/// Runs first in `main`, before ONNX Runtime starts any thread. A Windows
+/// priority class covers every thread in the process.
 pub fn lower_process() {
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(target_os = "macos")]
     lower_current_thread();
     #[cfg(target_os = "windows")]
     {
@@ -29,8 +28,7 @@ pub fn lower_pool_threads(builder: SessionBuilder) -> ort::Result<SessionBuilder
     Ok(builder.with_thread_manager(LoweredThreads)?)
 }
 
-// Pool threads copy the main thread's nice on Linux, and the Windows class
-// already covers them.
+// The Windows class already covers pool threads.
 #[cfg(not(target_os = "macos"))]
 pub fn lower_pool_threads(builder: SessionBuilder) -> ort::Result<SessionBuilder> {
     Ok(builder)
@@ -44,14 +42,6 @@ fn lower_current_thread() {
     // Failure is ignored: classifying at normal priority beats not classifying.
     unsafe {
         libc::pthread_set_qos_class_self_np(libc::qos_class_t::QOS_CLASS_DEFAULT, -15);
-    }
-}
-
-#[cfg(target_os = "linux")]
-fn lower_current_thread() {
-    // Failure is ignored: classifying at normal priority beats not classifying.
-    unsafe {
-        libc::setpriority(libc::PRIO_PROCESS, 0, 10);
     }
 }
 
@@ -113,22 +103,6 @@ mod tests {
             .expect("spawn pool thread");
         LoweredThreads::join(thread).expect("join pool thread");
         assert_eq!(receiver.recv().expect("pool thread class"), lowered);
-    }
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn lowers_the_main_thread_and_its_later_threads() {
-        fn current_nice() -> i32 {
-            unsafe { libc::getpriority(libc::PRIO_PROCESS, 0) }
-        }
-
-        lower_process();
-        // A runner that is already nicer than 10 keeps its own value.
-        assert!(current_nice() >= 10);
-        let inherited = std::thread::spawn(current_nice)
-            .join()
-            .expect("later thread");
-        assert!(inherited >= 10);
     }
 
     #[cfg(target_os = "windows")]

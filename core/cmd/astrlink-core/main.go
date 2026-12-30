@@ -18,7 +18,6 @@ import (
 
 	"github.com/QuantumNous/astrlink/core/contract"
 	"github.com/QuantumNous/astrlink/core/internal/accountauth"
-	"github.com/QuantumNous/astrlink/core/internal/acprelay"
 	"github.com/QuantumNous/astrlink/core/internal/buildinfo"
 	"github.com/QuantumNous/astrlink/core/internal/controlapi"
 	"github.com/QuantumNous/astrlink/core/internal/coreapp"
@@ -31,9 +30,6 @@ import (
 )
 
 func main() {
-	if code, handled := acprelay.RunClientBridge(); handled {
-		os.Exit(code)
-	}
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
 		case "serve":
@@ -51,7 +47,6 @@ func main() {
 	config := coreapp.DefaultConfig(buildinfo.Version, buildinfo.Commit)
 	parentPID := 0
 	dataDirectory := ""
-	var acpInstance string
 	privacyWorkerPath := ""
 	classifierWorkerPath := ""
 	controlTokenStdin := false
@@ -68,7 +63,6 @@ func main() {
 	flag.StringVar(&config.ControlListen, "control-listen", config.ControlListen, "loopback control listen address")
 	flag.IntVar(&parentPID, "parent-pid", 0, "optional desktop parent PID to watch on Unix")
 	flag.StringVar(&dataDirectory, "data-dir", "", "optional persistent application data directory")
-	flag.StringVar(&acpInstance, "acp-instance", "", "local desktop ACP Link instance (default or dev)")
 	flag.StringVar(&privacyWorkerPath, "privacy-worker", "", "optional bundled privacy worker executable")
 	flag.StringVar(&classifierWorkerPath, "classifier-worker", "", "optional bundled classifier worker executable")
 	flag.BoolVar(&controlTokenStdin, "control-token-stdin", false, "read the per-start control token from stdin")
@@ -136,7 +130,6 @@ func main() {
 		core, err := openPersistentCore(ctx, persistentOptions{
 			version:                  config.Version,
 			dataDirectory:            dataDirectory,
-			acpInstance:              acpInstance,
 			controlToken:             tokens.control,
 			observerToken:            tokens.observer,
 			stdinLocalKey:            tokens.localKey,
@@ -160,9 +153,6 @@ func main() {
 		dependencies.ControlHandler = core.control
 		dependencies.RetentionSweep = core.retentionSweep
 		dependencies.NewInferenceHandler = func(address string, networkExposed bool) (http.Handler, error) {
-			if core.relay != nil {
-				core.relay.UseGatewayAddress(address)
-			}
 			core.serviceTester.UseGatewayAddress(address)
 			core.pluginHost.UseGatewayAddress(address)
 			core.claudeOfficial.listening(address)

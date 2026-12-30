@@ -131,8 +131,8 @@ func TestDecodesUTF16AndUTF8Listings(t *testing.T) {
 	}
 }
 
-func TestListingSkipsDockerAndUnusableNames(t *testing.T) {
-	got := parseNames("Ubuntu\r\ndocker-desktop\r\ndocker-desktop-data\r\n\r\nArch\\x\r\nDebian\r\n")
+func TestListingSkipsUnusableNames(t *testing.T) {
+	got := parseNames("Ubuntu\r\n\r\nArch\\x\r\nDebian\r\n")
 	if !slices.Equal(got, []string{"Ubuntu", "Debian"}) {
 		t.Fatalf("%q", got)
 	}

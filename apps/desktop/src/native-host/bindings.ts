@@ -54,36 +54,6 @@ export const CredentialBroker = {
   },
 };
 
-export interface ConnectionRequest {
-  client: "lody" | "t3_code" | "paseo";
-  action: "status" | "connect" | "undo";
-  mode: "acp" | "mcp";
-  roleId?: string;
-  workspace?: string;
-  project?: string;
-  provider?: "claude" | "codex";
-}
-
-export interface ConnectionStatus {
-  state:
-    | "ready"
-    | "connected"
-    | "conflict"
-    | "invalid"
-    | "missing"
-    | "missingCLI"
-    | "login"
-    | "workspace"
-    | "catalog"
-    | "project"
-    | "unsupported"
-    | "unavailable";
-  roleId?: string;
-  workspace?: string;
-  workspaces?: { id: string; name: string }[];
-  notice?: "restart" | "sync" | "disabled";
-}
-
 /** Action is what an item does to its place. */
 export type Action = "write" | "remove";
 
@@ -92,10 +62,7 @@ export type Action = "write" | "remove";
  * asking every time.
  */
 export type AgentCLIAccessKind =
-  | "allow_rules"
-  | "exec_policy"
-  | "prompt"
-  | "unrestricted";
+  "allow_rules" | "exec_policy" | "prompt" | "unrestricted";
 
 /**
  * AgentGuardKind is how a host can be kept away from AstrLink's local files.
@@ -120,8 +87,7 @@ export interface AgentInstallStatus {
 export type AgentSkillID =
   | "astrlink-debug"
   | "astrlink-private-input"
-  | "redaction-placeholders"
-  | "acp-delegate";
+  | "redaction-placeholders";
 
 /** AgentSkillStatus is one skill for one tool. */
 export interface AgentSkillStatus {
@@ -539,56 +505,6 @@ export interface Display {
 /** DownloadSource is where an update downloads from. */
 export type DownloadSource = "github" | "download_site";
 
-/** EditorChange is what Apply did, or would do. */
-export interface EditorChange {
-  path: string;
-  /** Launcher is what the added and updated entries start. */
-  launcher: StdioLauncher;
-  lines: EditorLine[];
-  changed: boolean;
-  /** Backup is the copy of the replaced file; empty when none was taken. */
-  backup?: string;
-}
-
-/**
- * EditorEntry is an agent_servers entry that starts a route of this
- * instance.
- */
-export interface EditorEntry {
-  name: string;
-  route: string;
-  /**
-   * Stale is true when the entry starts a launcher that is not the
-   * installed one, so writing again repairs it.
-   */
-  stale: boolean;
-}
-
-/** EditorID is an editor whose agent_servers settings ACP Link writes. */
-export type EditorID = "zed" | "jetbrains";
-
-/**
- * EditorLine is an agent_servers entry as a change shows it: "context"
- * for one that is not this instance's, then "keep", "update", "add" or
- * "remove".
- */
-export interface EditorLine {
-  kind: string;
-  name: string;
-  route?: string;
-}
-
-/** EditorStatus is what an editor's settings hold for this instance. */
-export interface EditorStatus {
-  editor: EditorID;
-  path: string;
-  /** Detected is whether the editor is installed for this user. */
-  detected: boolean;
-  /** Invalid is why the file cannot be edited. */
-  invalid?: string;
-  entries: EditorEntry[];
-}
-
 /** FileChanges is what a write or removal changes in one file. */
 export interface FileChanges {
   path: string;
@@ -726,11 +642,7 @@ export interface Opened {
  * has the most conversations going.
  */
 export type PetCharacter =
-  | "auto"
-  | "claude_code"
-  | "codex"
-  | "deepseek_harness"
-  | "gemini_cli";
+  "auto" | "claude_code" | "codex" | "deepseek_harness" | "gemini_cli";
 
 /** Phase is where Core is in its lifecycle. */
 export type Phase =
@@ -948,9 +860,7 @@ export interface RawKeyEvent {
  * names it.
  */
 export type RawKeyEventKind =
-  | "raw_password_set"
-  | "raw_password_changed"
-  | "raw_key_reset";
+  "raw_password_set" | "raw_password_changed" | "raw_key_reset";
 
 /** ReadResult is what a read offers and what it skipped. */
 export interface ReadResult {
@@ -1107,15 +1017,6 @@ export type State =
   | "invalid"
   | "manual";
 
-/**
- * StdioLauncher is how an entry starts its route: the installed launcher
- * and the desktop instance ("default" or "dev") it reaches.
- */
-export interface StdioLauncher {
-  path: string;
-  instance: string;
-}
-
 export interface SubscriptionDigest {
   name: string;
   /** Kind is one of subscriptionKinds; the panel draws its logo. */
@@ -1172,12 +1073,7 @@ export interface TrayAction {
 
 /** TrayActionKind is what the popover asks the host to do. */
 export type TrayActionKind =
-  | "open"
-  | "navigate"
-  | "copy_address"
-  | "core"
-  | "refresh"
-  | "quit";
+  "open" | "navigate" | "copy_address" | "core" | "refresh" | "quit";
 
 /**
  * TrayMenubarText is what the macOS status item shows next to the tray
@@ -1185,12 +1081,7 @@ export type TrayActionKind =
  * tooltip instead.
  */
 export type TrayMenubarText =
-  | "none"
-  | "requests"
-  | "tokens"
-  | "cost"
-  | "subscription"
-  | "alert_only";
+  "none" | "requests" | "tokens" | "cost" | "subscription" | "alert_only";
 
 /**
  * TrayPage is a page the tray popover can jump to. Overview and settings are
@@ -1198,12 +1089,7 @@ export type TrayMenubarText =
  * are not listed. The popover renders the enabled subset in this order.
  */
 export type TrayPage =
-  | "records"
-  | "services"
-  | "tokens"
-  | "safety"
-  | "routing"
-  | "agent_tools";
+  "records" | "services" | "tokens" | "safety" | "routing" | "agent_tools";
 
 /** TrayPreferences configure the tray and its popover. */
 export interface TrayPreferences {
@@ -1401,11 +1287,6 @@ export interface View {
 /** WindowChrome is what the frontend draws its own title bar from. */
 export interface WindowChrome {
   platform: string;
-  /**
-   * DecorationLayout is GTK's gtk-decoration-layout on Linux, nil
-   * elsewhere.
-   */
-  decoration_layout: string | null;
 }
 
 export interface WindowDigest {
@@ -2063,10 +1944,7 @@ export const Raw = {
 
 /** Window is the windows' chrome and placement. */
 export const Window = {
-  /**
-   * WindowChromePreferences returns the platform and, on Linux, where the
-   * desktop puts the window buttons.
-   */
+  /** WindowChromePreferences returns the platform. */
   windowChromePreferences(): Promise<WindowChrome> {
     return call("Window.WindowChromePreferences");
   },
@@ -2469,54 +2347,12 @@ export const AgentTools = {
   agentDebugStatus(): Promise<AgentInstallStatus> {
     return call("AgentTools.AgentDebugStatus");
   },
-  /**
-   * ApplyRelayEditor makes editor start exactly routes through ACP Link.
-   * Without write it only previews the change; writing installs the
-   * launcher first.
-   */
-  applyRelayEditor(
-    editor: EditorID,
-    routes: string[],
-    write: boolean,
-  ): Promise<EditorChange> {
-    return call("AgentTools.ApplyRelayEditor", editor, routes, write);
-  },
   /** InstallAgentDebug installs skillIDs for tools. */
   installAgentDebug(
     skillIDs: AgentSkillID[],
     tools: AgentToolTarget[],
   ): Promise<InstallReceipt> {
     return call("AgentTools.InstallAgentDebug", skillIDs, tools);
-  },
-  /** PickRelayExecutable lets the operator register a local ACP program outside PATH. */
-  pickRelayExecutable(): Promise<string | null> {
-    return call("AgentTools.PickRelayExecutable");
-  },
-  relayAction(action: unknown): Promise<unknown> {
-    return call("AgentTools.RelayAction", action);
-  },
-  relayClient(request: ConnectionRequest): Promise<ConnectionStatus> {
-    return call("AgentTools.RelayClient", request);
-  },
-  relayDetail(turn: string): Promise<unknown> {
-    return call("AgentTools.RelayDetail", turn);
-  },
-  /** RelayEditors reports the routes each editor starts through ACP Link. */
-  relayEditors(): Promise<EditorStatus[]> {
-    return call("AgentTools.RelayEditors");
-  },
-  relayHistory(filter: string, before: string): Promise<unknown> {
-    return call("AgentTools.RelayHistory", filter, before);
-  },
-  /**
-   * RelayLauncher installs the launcher another ACP client starts as
-   * `<path> --instance <instance> stdio <route>`.
-   */
-  relayLauncher(): Promise<StdioLauncher> {
-    return call("AgentTools.RelayLauncher");
-  },
-  relayStatus(): Promise<unknown> {
-    return call("AgentTools.RelayStatus");
   },
   /**
    * UninstallAgentDebug removes every install. It also reaches recorded WSL
@@ -2710,8 +2546,6 @@ export const events = {
   rawSealingChanged: event<{}>("raw-sealing-changed"),
   /** LocalClientStatus carries the local AI clients' version snapshot. */
   localClientStatus: event<unknown>("local-client-status"),
-  /** ACPPermissions carries how many permission requests wait in ACP Link. */
-  acpPermissions: event<number>("acp-permissions"),
   /** DisplayCurrencyChanged carries the currency amounts are shown in. */
   displayCurrencyChanged: event<unknown>("display-currency-changed"),
   /**

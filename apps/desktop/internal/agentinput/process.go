@@ -220,10 +220,6 @@ func fingerprint(path string, terminal bool) (string, error) {
 	switch {
 	case terminal && runtime.GOOS != "windows" && string(magic[:2]) == "#!":
 		// Only the agent host may start a reviewed executable script.
-	case runtime.GOOS == "linux":
-		if string(magic[:]) != "\x7fELF" {
-			return "", ErrProgram
-		}
 	case runtime.GOOS == "windows":
 		if string(magic[:2]) != "MZ" {
 			return "", ErrProgram

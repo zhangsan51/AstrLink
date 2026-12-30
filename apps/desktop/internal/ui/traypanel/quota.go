@@ -37,7 +37,7 @@ func (q *QuotaModel) fitted(cx *core.Scope) *Model {
 	m := &Model{
 		Locale: q.Locale, ThemePref: q.ThemePref, QuotaRemainingMode: q.QuotaRemainingMode,
 		Phase: q.Phase, Refreshing: q.Refreshing, MaxWidth: 340 * scale, MaxHeight: 720 * scale,
-		UseMaterial: q.UseMaterial && cx.Env().OS() != core.OSLinux && cx.Env().WindowMaterial() != desktop.WindowMaterialNone,
+		UseMaterial: q.UseMaterial && cx.Env().WindowMaterial() != desktop.WindowMaterialNone,
 	}
 	if !q.ReadAt.IsZero() {
 		m.DigestAt = &q.ReadAt

@@ -227,40 +227,6 @@ func TestLegacyFindsTheTauriStoresOfEachPlatform(t *testing.T) {
 	const id = "com.astrlink.desktop"
 	noEnv := func(string) string { return "" }
 
-	t.Run("linux", func(t *testing.T) {
-		home := t.TempDir()
-		data := filepath.Join(home, "data")
-		env := func(k string) string {
-			if k == "XDG_DATA_HOME" {
-				return data
-			}
-			return ""
-		}
-		writeFile(t, filepath.Join(data, id, "localstorage", "tauri_localhost_0.localstorage"), fixture(t, "pages.localstorage"))
-		// A newer WebKit's store for the app's origin, and a lookalike origin.
-		general := filepath.Join(data, id, "storage")
-		writeFile(t, filepath.Join(general, "a", "a", "origin"), webKitOrigin("tauri", "localhost"))
-		writeFile(t, filepath.Join(general, "a", "a", "LocalStorage", "localstorage.sqlite3"), fixture(t, "wal.localstorage"))
-		writeFile(t, filepath.Join(general, "a", "a", "LocalStorage", "localstorage.sqlite3-wal"), fixture(t, "wal.localstorage-wal"))
-		writeFile(t, filepath.Join(general, "b", "b", "origin"), webKitOrigin("mygo", "localhost.evil"))
-		writeFile(t, filepath.Join(general, "b", "b", "LocalStorage", "localstorage.sqlite3"), []byte("not read"))
-
-		items, errs := Legacy("linux", home, env, id)
-		if len(errs) != 0 {
-			t.Fatal(errs)
-		}
-		// The newer layout wins; other names are not the desktop's.
-		if items["astrlink.theme"] != "dark" || items["astrlink.onboarding.v1"] != "已完成 ✓ 🚀" ||
-			items["astrlink.inspector-tour.v1"] != "done" {
-			t.Fatalf("items %v", items)
-		}
-		for k := range items {
-			if !strings.HasPrefix(k, Prefix) {
-				t.Fatalf("kept %q", k)
-			}
-		}
-	})
-
 	t.Run("macOS", func(t *testing.T) {
 		home := t.TempDir()
 		writeFile(t, filepath.Join(home, "Library", "WebKit", id, "WebsiteData", "LocalStorage", "tauri_localhost_0.localstorage"),
@@ -291,7 +257,7 @@ func TestLegacyFindsTheTauriStoresOfEachPlatform(t *testing.T) {
 	})
 
 	t.Run("nothing stored", func(t *testing.T) {
-		for _, goos := range []string{"linux", "darwin", "windows"} {
+		for _, goos := range []string{"darwin", "windows"} {
 			items, errs := Legacy(goos, t.TempDir(), noEnv, id)
 			if len(items) != 0 || len(errs) != 0 {
 				t.Fatalf("%s: %v, %v", goos, items, errs)
@@ -301,8 +267,9 @@ func TestLegacyFindsTheTauriStoresOfEachPlatform(t *testing.T) {
 
 	t.Run("unreadable", func(t *testing.T) {
 		home := t.TempDir()
-		writeFile(t, filepath.Join(home, ".local", "share", id, "localstorage", "tauri_localhost_0.localstorage"), []byte("torn"))
-		if items, errs := Legacy("linux", home, noEnv, id); len(items) != 0 || len(errs) != 1 {
+		dir := filepath.Join(home, "Library", "WebKit", id, "WebsiteData", "LocalStorage")
+		writeFile(t, filepath.Join(dir, "tauri_localhost_0.localstorage"), []byte("torn"))
+		if items, errs := Legacy("darwin", home, noEnv, id); len(items) != 0 || len(errs) != 1 {
 			t.Fatalf("%v, %v", items, errs)
 		}
 	})
@@ -341,28 +308,18 @@ func TestMyGoStorageFollowsTauriAndKeepsProfilesSeparate(t *testing.T) {
 	const id = "com.astrlink.desktop"
 	home := t.TempDir()
 	env := func(string) string { return home }
-	for _, goos := range []string{"linux", "darwin"} {
-		base := filepath.Join(home, id)
-		folder, old, newer := "storage", "localstorage", "astrlink"
-		if goos == "darwin" {
-			base = filepath.Join(home, "Library", "WebKit", id, "WebsiteData")
-			folder, old, newer = "Default", "LocalStorage", ""
-		}
-		writeFile(t, filepath.Join(base, old, "tauri_localhost_0.localstorage"), fixture(t, "pages.localstorage"))
-		if newer != "" {
-			base = filepath.Join(home, newer)
-		}
-		dir := filepath.Join(base, folder, "a", "b")
-		writeFile(t, filepath.Join(dir, "origin"), webKitOrigin("mygo", "localhost"))
-		writeFile(t, filepath.Join(dir, "LocalStorage", "localstorage.sqlite3"), fixture(t, "wal.localstorage"))
-		got, errs := Legacy(goos, home, env, id)
-		if len(errs) > 0 || got["astrlink.theme"] != "system" || got["astrlink.onboarding.v1"] == "" {
-			t.Fatalf("%s: wrong precedence or missing keys: %v", goos, errs)
-		}
-		isolated, errs := Legacy(goos, home, env, id+".isolated")
-		if len(errs) > 0 || len(isolated) > 0 {
-			t.Fatalf("crossed profiles on %s", goos)
-		}
+	base := filepath.Join(home, "Library", "WebKit", id, "WebsiteData")
+	writeFile(t, filepath.Join(base, "LocalStorage", "tauri_localhost_0.localstorage"), fixture(t, "pages.localstorage"))
+	dir := filepath.Join(base, "Default", "a", "b")
+	writeFile(t, filepath.Join(dir, "origin"), webKitOrigin("mygo", "localhost"))
+	writeFile(t, filepath.Join(dir, "LocalStorage", "localstorage.sqlite3"), fixture(t, "wal.localstorage"))
+	got, errs := Legacy("darwin", home, env, id)
+	if len(errs) > 0 || got["astrlink.theme"] != "system" || got["astrlink.onboarding.v1"] == "" {
+		t.Fatalf("wrong precedence or missing keys: %v", errs)
+	}
+	isolated, errs := Legacy("darwin", home, env, id+".isolated")
+	if len(errs) > 0 || len(isolated) > 0 {
+		t.Fatalf("crossed profiles")
 	}
 }
 

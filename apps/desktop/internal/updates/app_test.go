@@ -54,7 +54,7 @@ func newFakeReleases(t *testing.T) *fakeReleases {
 	return &fakeReleases{t: t, key: newTestKey(t), files: map[string][]byte{}, requests: map[string]int{}}
 }
 
-const testTarget = "linux-amd64"
+const testTarget = "windows-amd64"
 
 // publish adds a release of version with a signed archive and its
 // manifest, on GitHub and the download site.
@@ -322,7 +322,7 @@ func newHarness(t *testing.T, current string, configure func(*Config)) *harness 
 	h.server = httptest.NewServer(h.releases)
 	t.Cleanup(h.server.Close)
 	cfg := Config{
-		CurrentVersion: current, Platform: "linux", Arch: "x86_64", Target: testTarget,
+		CurrentVersion: current, Platform: "windows", Arch: "x86_64", Target: testTarget,
 		InstallSupported: true, PublicKey: h.releases.key.public, CacheDir: t.TempDir(),
 		Preferences: func() prefs.Preferences {
 			h.mu.Lock()

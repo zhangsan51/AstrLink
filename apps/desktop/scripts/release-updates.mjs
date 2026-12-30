@@ -4,17 +4,12 @@ import { packageUpdates } from "./package-updates.mjs";
 // - Signed archive updates, which `astrlink-updatepack` writes with
 //   MYGO_UPDATER_PRIVATE_KEY: update-<platform>.json, the signed
 //   <slug>-<version>-<platform>.tar.gz archives and their deltas. The app's
-//   updater (internal/updates) reads them. Linux also ships an AppImage
-//   (build-appimage.mjs), which updates itself from
-//   update-<platform>-appimage.json, and the Debian package, which an
-//   install of it updates from update-<platform>-deb.json; both are signed
-//   here as astrlink-updatepack signs archives.
+//   updater (internal/updates) reads them.
 // - latest.json, the manifest that releases before archive updates read,
 //   signed with their Minisign key (TAURI_SIGNING_PRIVATE_KEY). It moves
 //   those installs onto this app: macOS replaces the app bundle with
-//   AstrLink-macOS-<arch>.app.tar.gz, Windows runs the new installer, which
-//   removes the earlier install (installer/windows.nsh), and an AppImage
-//   replaces its file with the new AppImage.
+//   AstrLink-macOS-<arch>.app.tar.gz, and Windows runs the new installer,
+//   which removes the earlier install (installer/windows.nsh).
 import {
   createHash,
   createPrivateKey,
@@ -31,7 +26,6 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
-  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -43,12 +37,7 @@ import { promisify } from "node:util";
 const desktop = fileURLToPath(new URL("..", import.meta.url));
 const repository = "Calcium-Ion/AstrLink";
 const slug = "astrlink";
-export const targets = [
-  "darwin-aarch64",
-  "darwin-x86_64",
-  "windows-x86_64",
-  "linux-x86_64",
-];
+export const targets = ["darwin-aarch64", "darwin-x86_64", "windows-x86_64"];
 // Release publishes these together. The slower Intel macOS build runs in
 // release-macos-x86_64.yml, which attaches it to the published release.
 export const releaseTargets = targets.filter(
@@ -59,37 +48,7 @@ export const archivePlatforms = {
   "darwin-aarch64": "darwin-arm64",
   "darwin-x86_64": "darwin-amd64",
   "windows-x86_64": "windows-amd64",
-  "linux-x86_64": "linux-amd64",
 };
-/**
- * The AppImage of an archive platform, null for none: the name the AppImages of
- * earlier releases had, which their updater replaces itself with.
- */
-export function appImageName(platform, version) {
-  return platform === "linux-amd64"
-    ? `AstrLink_${version}_amd64.AppImage`
-    : null;
-}
-/** The archive manifest an AppImage of the platform updates from. */
-export const appImageManifestName = (platform) =>
-  `update-${platform}-appimage.json`;
-/**
- * The Debian package of an archive platform as the release ships it, null for
- * none: `astrlink-updatepack` gives the package the Debian version, where "~" sorts
- * a pre-release before its release, and GitHub renames the "~" (assetName).
- */
-export function debName(platform, version) {
-  if (platform !== "linux-amd64") return null;
-  const dash = version.indexOf("-");
-  const debian = (
-    dash < 0
-      ? version
-      : `${version.slice(0, dash)}~${version.slice(dash + 1).replaceAll("-", ".")}`
-  ).replaceAll("+", "~");
-  return assetName(`${slug}_${debian}_amd64.deb`);
-}
-/** The archive manifest an install of the platform's Debian package updates from. */
-export const debManifestName = (platform) => `update-${platform}-deb.json`;
 const readJSON = (file) => JSON.parse(readFileSync(file, "utf8"));
 const writeJSON = (file, value) =>
   writeFileSync(file, JSON.stringify(value, null, 2) + "\n");
@@ -363,18 +322,16 @@ export function releaseFiles(names, platform, version) {
       name === archive ||
       (name.startsWith(`${slug}-`) &&
         name.endsWith(`-to-${version}-${platform}.delta`)) ||
-      name === appImageName(platform, version) ||
       name === "install.sh" ||
       name === "install.ps1" ||
-      /\.(dmg|deb)$/.test(name) ||
+      /\.dmg$/.test(name) ||
       name.startsWith(`${slug}-setup-`),
   );
 }
 
 /**
- * Verify the Archive manifests of the release, update-<platform>.json and
- * those of the AppImage and the Debian package, against their files and
- * key, and return the names of the files they list.
+ * Verify the Archive manifest of the release, update-<platform>.json,
+ * against its files and key, and return the names of the files it lists.
  */
 export function verifyArchiveUpdate(directory, platform, tag, publicKey) {
   const { version } = releaseVersion(tag);
@@ -414,46 +371,10 @@ export function verifyArchiveUpdate(directory, platform, tag, publicKey) {
     names[0] === `${slug}-${version}-${platform}.tar.gz`,
     `Unexpected Archive update archive: ${platform}`,
   );
-  const appImage = appImageName(platform, version);
-  if (appImage) {
-    const image = readJSON(
-      path.join(directory, appImageManifestName(platform)),
-    );
-    requireValue(
-      image.version === version,
-      `AppImage manifest version mismatch: ${platform}`,
-    );
-    // The whole AppImage replaces the file, with no deltas.
-    requireValue(
-      verified(image) === appImage && image.deltas === undefined,
-      `Unexpected AppImage update: ${platform}`,
-    );
-    names.push(appImage);
-  }
-  const deb = debName(platform, version);
-  if (deb) {
-    const update = readJSON(path.join(directory, debManifestName(platform)));
-    requireValue(
-      update.version === version,
-      `Debian package manifest version mismatch: ${platform}`,
-    );
-    // The whole package installs over the old one, with no deltas.
-    requireValue(
-      verified(update) === deb && update.deltas === undefined,
-      `Unexpected Debian package update: ${platform}`,
-    );
-    names.push(deb);
-  }
   return names;
 }
 
-export function stageUpdate(
-  root,
-  target,
-  tag,
-  env = process.env,
-  now = new Date(),
-) {
+export function stageUpdate(root, target, tag, env = process.env) {
   signingEnvironment(env);
   requireValue(targets.includes(target), "Unsupported update target");
   const { version } = releaseVersion(tag);
@@ -468,39 +389,6 @@ export function stageUpdate(
   const shipped = releaseFiles(readdirSync(build), platform, version);
   for (const name of shipped)
     cpSync(path.join(build, name), path.join(output, name));
-  // The AppImage and the Debian package update whole, each from its own
-  // manifest, written as astrlink-updatepack writes update-<platform>.json; its dates are
-  // in seconds.
-  const wholeFile = (name, manifestName) => {
-    requireValue(existsSync(path.join(output, name)), `Missing ${name}`);
-    const bytes = readFileSync(path.join(output, name));
-    writeJSON(path.join(output, manifestName), {
-      version,
-      date: now.toISOString().replace(/\.\d+Z$/, "Z"),
-      url: releaseURL(tag, name),
-      size: bytes.length,
-      signature: signArchiveUpdate(
-        bytes,
-        archiveSecretKey(
-          env.MYGO_UPDATER_PRIVATE_KEY,
-          env.MYGO_UPDATER_PUBLIC_KEY,
-        ),
-      ),
-    });
-  };
-  const appImage = appImageName(platform, version);
-  if (appImage) wholeFile(appImage, appImageManifestName(platform));
-  const deb = debName(platform, version);
-  if (deb) {
-    // Shipped under the name GitHub gives it, which its manifest links.
-    const built = shipped.find(
-      (name) => name.endsWith(".deb") && assetName(name) === deb,
-    );
-    requireValue(built, `Missing ${deb}`);
-    if (built !== deb)
-      renameSync(path.join(output, built), path.join(output, deb));
-    wholeFile(deb, debManifestName(platform));
-  }
   verifyArchiveUpdate(output, platform, tag, env.MYGO_UPDATER_PUBLIC_KEY);
 
   let file;
@@ -516,8 +404,6 @@ export function stageUpdate(
     execFileSync("tar", ["-czf", file, "-C", build, "AstrLink.app"], {
       env: { ...env, COPYFILE_DISABLE: "1" },
     });
-  } else if (appImage) {
-    file = path.join(output, appImage);
   } else {
     const installers = shipped.filter((name) =>
       name.startsWith(`${slug}-setup-`),
@@ -610,8 +496,8 @@ function verifiedPlatform(files, target, tag, version, keys) {
 }
 
 /**
- * The name GitHub gives an uploaded file: it renames characters such as the
- * "~" of a pre-release Debian package (astrlink_1.0.0~rc.1_amd64.deb).
+ * The name GitHub gives an uploaded file: it replaces characters other than
+ * letters, digits, dots, underscores and dashes.
  */
 export const assetName = (name) => name.replace(/[^A-Za-z0-9._-]/g, ".");
 
@@ -619,7 +505,7 @@ export const assetName = (name) => name.replace(/[^A-Za-z0-9._-]/g, ".");
 function releaseAssets(files) {
   const assets = new Map();
   for (const file of files.filter((file) =>
-    /\.(dmg|deb|exe|AppImage|tar\.gz|sig|delta)$|(^|[\\/])(update-[^\\/]+\.json|install\.sh|install\.ps1)$/.test(
+    /\.(dmg|exe|tar\.gz|sig|delta)$|(^|[\\/])(update-[^\\/]+\.json|install\.sh|install\.ps1)$/.test(
       file,
     ),
   )) {

@@ -14,7 +14,7 @@ import (
 const sudoSpec = `{"reason":"Check the effective user ID","target":{"type":"terminal","program":"sudo","args":["/usr/bin/id","-u"]}}`
 
 func TestSudoCallbackRequiresChild(t *testing.T) {
-	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+	if runtime.GOOS != "darwin" {
 		t.Skip("native Unix callback")
 	}
 	a, err := prepareAskpass(&exec.Cmd{}, false, true)

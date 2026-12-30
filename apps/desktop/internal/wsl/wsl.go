@@ -136,8 +136,7 @@ type Distribution struct {
 	Running bool
 }
 
-// Distributions lists the registered distributions, apart from Docker
-// Desktop's internal ones. Listing them starts none.
+// Distributions lists the registered distributions. Listing them starts none.
 func Distributions() []Distribution { return distributions() }
 
 type reachKind int
@@ -313,13 +312,13 @@ func decode(data []byte) string {
 	return strings.TrimLeft(text, "\ufeff")
 }
 
-// parseNames reads `wsl.exe --list --quiet`, skipping Docker Desktop's
-// internal distributions and any name that cannot be a share path segment.
+// parseNames reads `wsl.exe --list --quiet`, skipping any name that cannot
+// be a share path segment.
 func parseNames(output string) []string {
 	var names []string
 	for _, line := range strings.Split(output, "\n") {
 		name := strings.TrimFunc(line, func(c rune) bool { return unicode.IsSpace(c) || c == 0 })
-		if name == "" || name == "." || name == ".." || strings.HasPrefix(name, "docker-desktop") ||
+		if name == "" || name == "." || name == ".." ||
 			strings.IndexFunc(name, func(c rune) bool { return unicode.IsControl(c) || strings.ContainsRune(`\/:*?"<>|`, c) }) >= 0 {
 			continue
 		}

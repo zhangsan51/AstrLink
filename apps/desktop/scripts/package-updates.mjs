@@ -59,7 +59,7 @@ export function checksums(dir) {
   const files = readdirSync(dir)
     .filter(
       (n) =>
-        /\.(?:tar\.gz|deb|dmg|AppImage)$/.test(n) ||
+        /\.(?:tar\.gz|dmg)$/.test(n) ||
         /^astrlink-setup-.*\.exe$/.test(n) ||
         /^install\.(sh|ps1)$/.test(n),
     )

@@ -159,13 +159,13 @@ func TestSilentStartupDefersUntilFirstShow(t *testing.T) {
 
 func TestSilentStartupTrayNavigation(t *testing.T) {
 	m, a, run, _ := startupModel(t, true, true)
-	run(func() { a.tray.navigate(acpActivityPage) })
+	run(func() { a.tray.navigate("settings") })
 	if len(m.Opened) != 1 {
 		t.Fatal(m.Opened)
 	}
 	readyAndFocused(t, m, "index:0")
 	tray := Tray{a}
-	if page := tray.TakeTrayNavigation(); page == nil || *page != acpActivityPage || tray.TakeTrayNavigation() != nil {
+	if page := tray.TakeTrayNavigation(); page == nil || *page != "settings" || tray.TakeTrayNavigation() != nil {
 		t.Fatal("navigation was lost or repeated")
 	}
 }

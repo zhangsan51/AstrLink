@@ -257,8 +257,8 @@ func TestOfflineRawPasswordSealsAndAuditShowReads(t *testing.T) {
 	}
 }
 
-// TestOfflineAuditShowReadsBesideARunningCore covers `docker exec` reads:
-// audit show opens the database read-only while Core holds it.
+// TestOfflineAuditShowReadsBesideARunningCore covers reads beside a serving
+// Core: audit show opens the database read-only while Core holds it.
 func TestOfflineAuditShowReadsBesideARunningCore(t *testing.T) {
 	directory := newOfflineDataDir(t, t.TempDir())
 	runOffline(t, offlinePassword+"\n", "raw-password", "set", "--data-dir", directory, "--password-stdin").

@@ -19,8 +19,6 @@ const (
 	PrivacyRegexBuiltinRulesPath = "/control/v1/privacy/regex-builtin-rules"
 	PolicyDryRunPath             = "/control/v1/policies/policy_privacy_default/dry-run"
 	RequestPurgePath             = "/control/v1/requests/purge"
-	ACPRelayPath                 = "/control/v1/acp-relay"
-	ACPRelayDetailPrefix         = ACPRelayPath + "?view=detail&turn="
 
 	RawAccessPath    = "/control/v1/audit/raw-access"
 	RawSealingPath   = "/control/v1/audit/raw-sealing"
@@ -151,15 +149,12 @@ func isBuiltinToolTest(method, path string) bool {
 // retries reports whether a transport failure of this call is sent again.
 func retries(method, path string) bool {
 	// Core may already have saved the key and scheduled a sync when a reply is lost.
-	return !(method == http.MethodPost && pathOnly(path) == ACPRelayPath) && !isSyncPassphraseSave(method, path) && !isBuiltinToolTest(method, path) &&
+	return !isSyncPassphraseSave(method, path) && !isBuiltinToolTest(method, path) &&
 		!isRequestPurge(method, path) && !IsProofRequest(method, path)
 }
 
 // Timeout is how long one call to path may take, its body included.
 func Timeout(method, path string) time.Duration {
-	if method == http.MethodGet && strings.HasPrefix(path, ACPRelayDetailPrefix) {
-		return AuditContentTimeout
-	}
 	path = pathOnly(path)
 	post := method == http.MethodPost
 	switch {
@@ -235,7 +230,7 @@ func BodyLimit(path string) int64 {
 	if isRequestAuditReadPath(path) {
 		return MaxAuditContentBody
 	}
-	if isRequestSessionDetailPath(path) || strings.HasPrefix(path, ACPRelayDetailPrefix) {
+	if isRequestSessionDetailPath(path) {
 		return MaxSessionDetailBody
 	}
 	return MaxControlBody

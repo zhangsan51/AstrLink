@@ -79,12 +79,6 @@ func NewNativePanel(label string, o NativePanelOptions, mount NativeMount) *Surf
 }
 
 func (o NativePanelOptions) open(cx *core.Scope, s *Surface) *desktop.Window {
-	// GTK material is window-only. A whole-window material would also
-	// fill the clear margins of a transparent card on other platforms.
-	if cx.Env().OS() == core.OSLinux {
-		o.Transparent = o.Transparent && desktop.Capabilities(cx).Transparent
-		o.Material = desktop.WindowMaterialNone
-	}
 	if o.Transparent {
 		o.Material = desktop.WindowMaterialNone
 	}

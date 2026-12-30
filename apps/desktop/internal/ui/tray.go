@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
-	"runtime"
 	"sync"
 	"time"
 
@@ -41,18 +40,8 @@ const (
 	// popoverHandoffTimeout is how long a dismissal waits for the app it
 	// hands the foreground to before it hides the popover anyway.
 	popoverHandoffTimeout = 400 * time.Millisecond
-	// menuRelease is how long the panel waits to open from the Linux tray
-	// menu. The desktop's panel draws that menu and holds the keyboard
-	// while it shows, and tells the click before it lets go: a panel shown
-	// at once does not get the keyboard, and closes only as it loses it.
-	menuRelease = 200 * time.Millisecond
-	popoverGap  = 2
+	popoverGap            = 2
 )
-
-// The panel opens from the tray menu on Linux, whose tray reports no
-// clicks; the shell places a panel in the middle of the primary display's
-// work area there.
-const linuxMenu = runtime.GOOS == "linux"
 
 //go:embed icons/*.png
 var icons embed.FS
@@ -60,7 +49,7 @@ var icons embed.FS
 // iconFor is the image of a state, and whether macOS tints it as a
 // template. Running is the template glyph; idle is a fixed black glyph and
 // watched a light one with a red badge, which a template would lose.
-// Windows and Linux get the color mark.
+// Windows gets the color mark.
 func iconFor(state TrayIconState) ([]byte, bool) {
 	name := "icons/color-" + string(state) + ".png"
 	if mac {
@@ -119,7 +108,6 @@ type trayController struct {
 	tray     *shell.Tray
 	popover  *shell.Surface
 	model    *TrayModel
-	menuKey  string
 	digest   *UsageDigest
 	digestAt time.Time
 	// Keep successful reads separate from attempts so failures do not
@@ -135,7 +123,6 @@ type trayController struct {
 	quotaPanel              *quotaPanelSession
 	presented               bool
 	presentation            uint64
-	acpTurns, acpConfigs    int
 	credentialPending       *traypanel.PendingCredential
 	copyFeedback, copyError bool
 	copyGeneration          uint64
@@ -209,20 +196,15 @@ func (t *trayController) start(ctx context.Context) {
 	if mac && model.Title != nil {
 		options.Title = *model.Title
 	}
-	var menuKey string
-	if linuxMenu {
-		options.Menu, menuKey = t.menu(model)
-	} else {
-		options.Click = t.toggle
-		options.DoubleClick = t.openMain
-	}
+	options.Click = t.toggle
+	options.DoubleClick = t.openMain
 	tray, err := shell.NewTray(options)
 	if err != nil {
 		log.Printf("astrlink: unable to show the tray icon: %v", err)
 		t.unavailable()
 	}
 	t.mu.Lock()
-	t.tray, t.model, t.menuKey = tray, &model, menuKey
+	t.tray, t.model = tray, &model
 	t.mu.Unlock()
 	go t.watchCore(ctx)
 	go t.schedule(ctx)
@@ -244,38 +226,6 @@ func (t *trayController) unavailable() {
 	}
 }
 
-// menu is the Linux tray menu: the status as a disabled row, gateway
-// controls for the current phase, the panel and the window actions. Its
-// key changes whenever anything it shows does.
-func (t *trayController) menu(model TrayModel) ([]shell.MenuItem, string) {
-	values := t.preferences()
-	locale := values.Locale
-	phase := t.view().Phase
-	item := func(key string, click func()) shell.MenuItem { return shell.Action(prefs.T(locale, key), click) }
-	items := []shell.MenuItem{{Label: model.Tooltip, Disabled: true}}
-	if values.Tray.GatewayControls {
-		switch phase {
-		case core.PhaseReady:
-			items = append(items, shell.Separator(),
-				item("host.tray.core.restart", func() { t.runCore(CoreRestart) }),
-				item("host.tray.core.stop", func() { t.runCore(CoreStop) }))
-		case core.PhaseStopped, core.PhaseExited, core.PhaseError:
-			items = append(items, shell.Separator(),
-				item("host.tray.core.start", func() { t.runCore(CoreStart) }))
-		}
-	}
-	items = append(items, shell.Separator(),
-		item("host.tray.panel", func() { t.after(menuRelease, t.reopen) }),
-		item("host.tray.show", t.a.ShowMain),
-		item("host.tray.settings", func() { t.navigate("settings") }),
-		item("host.tray.quit", shell.Quit))
-	key := string(locale) + "\x00" + model.Tooltip + "\x00" + string(phase)
-	if values.Tray.GatewayControls {
-		key += "\x00controls"
-	}
-	return items, key
-}
-
 // refresh derives the icon again, shows it when it changed, and hands an
 // open popover a fresh snapshot.
 func (t *trayController) refresh() {
@@ -286,17 +236,10 @@ func (t *trayController) refresh() {
 
 func (t *trayController) refreshChrome() {
 	model := t.currentModel()
-	var menu []shell.MenuItem
-	var menuKey string
-	if linuxMenu {
-		menu, menuKey = t.menu(model)
-	}
 	t.mu.Lock()
 	tray := t.tray
 	changed := t.model == nil || !t.model.equal(model)
-	menuChanged := linuxMenu && menuKey != t.menuKey
 	t.model = &model
-	t.menuKey = menuKey
 	plans, readAt := t.widgetPlans, t.widgetReadAt
 	t.widgetPublishSeq++
 	seq := t.widgetPublishSeq
@@ -306,8 +249,8 @@ func (t *trayController) refreshChrome() {
 		values := t.preferences()
 		t.publishWidget(seq, widget.NewSnapshot(widgetPlans(plans), readAt, values.Locale, values.QuotaDisplayMode))
 	}
-	if tray != nil && (changed || menuChanged) {
-		t.render(tray, model, menu)
+	if tray != nil && changed {
+		t.render(tray, model, nil)
 	}
 }
 
@@ -388,7 +331,7 @@ func (t *trayController) snapshot(draft *prefs.TrayPreferences) TrayStateSnapsho
 // popoverBelow is whether the popover hangs below the tray icon (a menu
 // bar) or rises above it (a taskbar at the bottom).
 func popoverBelow(tray *shell.Tray) bool {
-	if tray == nil || linuxMenu {
+	if tray == nil {
 		return true
 	}
 	bounds := tray.Bounds()
@@ -1069,7 +1012,6 @@ func (t *trayController) resetCoreLocked(generation uint64) {
 		t.a.rawApprovalCoreReset(generation)
 	}
 	t.sourceGeneration++
-	t.acpTurns, t.acpConfigs = 0, 0
 	t.clearGrantsLocked()
 	t.digest, t.digestAt, t.subscriptionsAt = nil, time.Time{}, time.Time{}
 	t.subscriptionsAttemptAt = time.Time{}

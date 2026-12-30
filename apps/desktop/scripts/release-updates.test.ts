@@ -22,10 +22,6 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  appImageManifestName,
-  appImageName,
-  debManifestName,
-  debName,
   assetName,
   attachRelease,
   collectRelease,
@@ -184,15 +180,6 @@ function archiveBuild(
     write("AstrLink.exe", "unpackaged app");
     write(`astrlink-setup-${version}-${arch}.exe`, `installer ${arch}`);
     write("install.ps1", "install script");
-  } else {
-    // The build gives the package its Debian version: "~" before a pre-release.
-    write(
-      `astrlink_${version.replace("-", "~")}_${arch}.deb`,
-      `package ${arch}`,
-    );
-    write("install.sh", "install script");
-    // build-appimage.mjs, after `astrlink-updatepack`.
-    write(`AstrLink_${version}_${arch}.AppImage`, `AppImage ${arch}`);
   }
 }
 
@@ -284,30 +271,17 @@ describe("release updates", () => {
     const keys = releaseKeys(),
       packages = staged(keys, targets as Target[]);
     const files = readdirSync(packages);
-    // The app bundle as one archive for earlier macOS releases, the
-    // installer for earlier Windows ones and the AppImage for AppImages.
+    // The app bundle as one archive for earlier macOS releases and the
+    // installer for earlier Windows ones.
     for (const name of [
       "AstrLink-macOS-arm64.app.tar.gz.sig",
       "AstrLink-macOS-x86_64.app.tar.gz.sig",
       "astrlink-setup-1.0.0-amd64.exe.sig",
-      "AstrLink_1.0.0_amd64.AppImage",
-      "AstrLink_1.0.0_amd64.AppImage.sig",
-      "update-linux-amd64.json",
-      "update-linux-amd64-appimage.json",
-      "update-linux-amd64-deb.json",
-      "astrlink_1.0.0_amd64.deb",
       "astrlink-0.9.0-to-1.0.0-darwin-arm64.delta",
     ])
       expect(files).toContain(name);
     expect(files).not.toContain("AstrLink.exe");
     expect(files).not.toContain("SHA256SUMS");
-    expect(files.filter((name) => name.includes("appimage"))).toEqual([
-      "update-linux-amd64-appimage.json",
-    ]);
-    expect(
-      JSON.parse(readFileSync(path.join(packages, "linux-x86_64.json"), "utf8"))
-        .file,
-    ).toBe("AstrLink_1.0.0_amd64.AppImage");
     expect(
       execFileSync(
         "tar",
@@ -315,73 +289,17 @@ describe("release updates", () => {
         { encoding: "utf8" },
       ),
     ).toContain("AstrLink.app/Contents/Info.plist");
-
-    // The AppImage updates itself from its own Archive manifest, signed as
-    // astrlink-updatepack signs archives: Ed25519 over the file's SHA-256.
-    const appImage = readFileSync(
-      path.join(packages, "AstrLink_1.0.0_amd64.AppImage"),
-    );
-    const update = JSON.parse(
-      readFileSync(path.join(packages, appImageManifestName("linux-amd64")), {
-        encoding: "utf8",
-      }),
-    );
-    expect(Object.keys(update)).toEqual([
-      "version",
-      "date",
-      "url",
-      "size",
-      "signature",
-    ]);
-    expect(update).toMatchObject({
-      version: "1.0.0",
-      url: download("v1.0.0", "AstrLink_1.0.0_amd64.AppImage"),
-      size: appImage.length,
-    });
-    expect(update.date).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
-    expect(
-      verify(
-        null,
-        createHash("sha256").update(appImage).digest(),
-        createPublicKey(keys.archive),
-        Buffer.from(update.signature, "base64"),
-      ),
-    ).toBe(true);
     expect(
       verifyArchiveUpdate(
         packages,
-        "linux-amd64",
+        "windows-amd64",
         "v1.0.0",
         keys.env.MYGO_UPDATER_PUBLIC_KEY,
       ),
     ).toEqual([
-      "astrlink-1.0.0-linux-amd64.tar.gz",
-      "astrlink-0.9.0-to-1.0.0-linux-amd64.delta",
-      "AstrLink_1.0.0_amd64.AppImage",
-      "astrlink_1.0.0_amd64.deb",
+      "astrlink-1.0.0-windows-amd64.tar.gz",
+      "astrlink-0.9.0-to-1.0.0-windows-amd64.delta",
     ]);
-    // The Debian package installs whole from its own manifest, signed the
-    // same way.
-    const deb = readFileSync(path.join(packages, "astrlink_1.0.0_amd64.deb"));
-    const debUpdate = JSON.parse(
-      readFileSync(path.join(packages, debManifestName("linux-amd64")), {
-        encoding: "utf8",
-      }),
-    );
-    expect(debUpdate).toMatchObject({
-      version: "1.0.0",
-      url: download("v1.0.0", "astrlink_1.0.0_amd64.deb"),
-      size: deb.length,
-    });
-    expect(debUpdate.deltas).toBeUndefined();
-    expect(
-      verify(
-        null,
-        createHash("sha256").update(deb).digest(),
-        createPublicKey(keys.archive),
-        Buffer.from(debUpdate.signature, "base64"),
-      ),
-    ).toBe(true);
 
     const release = path.join(directory(), "release");
     const manifest = collectRelease(
@@ -395,28 +313,10 @@ describe("release updates", () => {
     expect(manifest.platforms["windows-x86_64"].url).toBe(
       download("v1.0.0", "astrlink-setup-1.0.0-amd64.exe"),
     );
-    // Earlier AppImages replace themselves with the new one.
-    const linux = manifest.platforms["linux-x86_64"];
-    expect(linux.url).toBe(download("v1.0.0", "AstrLink_1.0.0_amd64.AppImage"));
-    expect(() =>
-      verifyUpdateSignature(
-        appImage,
-        linux.signature,
-        keys.env.TAURI_UPDATER_PUBLIC_KEY,
-      ),
-    ).not.toThrow();
-    expect(Buffer.from(linux.signature, "base64").toString()).toContain(
-      "\tfile:AstrLink_1.0.0_amd64.AppImage\n",
-    );
     const published = readdirSync(release);
     for (const name of [
       "update-darwin-arm64.json",
       "update-windows-amd64.json",
-      "update-linux-amd64.json",
-      "update-linux-amd64-appimage.json",
-      "update-linux-amd64-deb.json",
-      "AstrLink_1.0.0_amd64.AppImage",
-      "AstrLink_1.0.0_amd64.AppImage.sig",
     ])
       expect(published).toContain(name);
     const sums = readFileSync(path.join(release, "SHA256SUMS"), "utf8");
@@ -436,25 +336,7 @@ describe("release updates", () => {
     expect(Object.keys(extended.platforms).sort()).toEqual([...targets].sort());
   });
 
-  it("links a pre-release Debian package by the name GitHub gives it", () => {
-    const keys = releaseKeys(),
-      packages = staged(keys, ["linux-x86_64"], "v1.0.0-rc.1");
-    const update = JSON.parse(
-      readFileSync(path.join(packages, debManifestName("linux-amd64")), "utf8"),
-    );
-    expect(update.url).toBe(
-      download("v1.0.0-rc.1", "astrlink_1.0.0.rc.1_amd64.deb"),
-    );
-    expect(readdirSync(packages)).toContain("astrlink_1.0.0.rc.1_amd64.deb");
-    expect(readdirSync(packages)).not.toContain(
-      "astrlink_1.0.0~rc.1_amd64.deb",
-    );
-  });
-
   it("ships files under the names GitHub gives them", () => {
-    expect(assetName("astrlink_1.0.0~rc.1_amd64.deb")).toBe(
-      "astrlink_1.0.0.rc.1_amd64.deb",
-    );
     expect(assetName("astrlink-setup-1.0.0-rc.1-amd64.exe")).toBe(
       "astrlink-setup-1.0.0-rc.1-amd64.exe",
     );
@@ -462,9 +344,11 @@ describe("release updates", () => {
       packages = staged(keys, releaseTargets as Target[], "v1.0.0-rc.1");
     const release = path.join(directory(), "release");
     collectRelease(packages, release, "v1.0.0-rc.1", publicKeys(keys));
-    expect(readdirSync(release)).toContain("astrlink_1.0.0.rc.1_amd64.deb");
+    expect(readdirSync(release)).toContain(
+      "astrlink-setup-1.0.0-rc.1-amd64.exe",
+    );
     expect(readFileSync(path.join(release, "SHA256SUMS"), "utf8")).toContain(
-      "  astrlink_1.0.0.rc.1_amd64.deb\n",
+      "  astrlink-setup-1.0.0-rc.1-amd64.exe\n",
     );
   });
 
@@ -518,120 +402,15 @@ describe("release updates", () => {
     expect(() =>
       stageUpdate(root, "windows-x86_64", "v1.0.0", keys.env),
     ).toThrow("Archive update signature mismatch");
-    archiveBuild(root, "linux-x86_64", keys, "v0.9.0");
-    expect(() => stageUpdate(root, "linux-x86_64", "v1.0.0", keys.env)).toThrow(
-      "not a file of v1.0.0",
-    );
     expect(() =>
       stageUpdate(root, "darwin-aarch64", "v1.0.0", {
         ...keys.env,
         TAURI_SIGNING_PRIVATE_KEY: "",
       }),
     ).toThrow("TAURI_SIGNING_PRIVATE_KEY");
-
-    // The AppImage, which the Linux build must hold, is signed with the
-    // Archive key of the public key.
-    const linux = () => {
-      const dir = directory();
-      writeFileSync(
-        path.join(dir, "package.json"),
-        JSON.stringify({ version: "1.0.0" }),
-      );
-      archiveBuild(dir, "linux-x86_64", keys);
-      return dir;
-    };
-    expect(() =>
-      stageUpdate(linux(), "linux-x86_64", "v1.0.0", {
-        ...keys.env,
-        MYGO_UPDATER_PRIVATE_KEY: releaseKeys().env.MYGO_UPDATER_PRIVATE_KEY,
-      }),
-    ).toThrow("does not match MYGO_UPDATER_PUBLIC_KEY");
-    const missing = linux();
-    rmSync(
-      path.join(missing, "build/linux-amd64/AstrLink_1.0.0_amd64.AppImage"),
-    );
-    expect(() =>
-      stageUpdate(missing, "linux-x86_64", "v1.0.0", keys.env),
-    ).toThrow("Missing AstrLink_1.0.0_amd64.AppImage");
-
-    const packages = staged(keys, ["linux-x86_64"]),
-      manifest = path.join(packages, appImageManifestName("linux-amd64")),
-      written = readFileSync(manifest, "utf8");
-    const tampered = (
-      change: (update: Record<string, unknown>) => void,
-      failure: string,
-    ) => {
-      const update = JSON.parse(written);
-      change(update);
-      writeFileSync(manifest, JSON.stringify(update));
-      expect(() =>
-        verifyArchiveUpdate(
-          packages,
-          "linux-amd64",
-          "v1.0.0",
-          keys.env.MYGO_UPDATER_PUBLIC_KEY,
-        ),
-      ).toThrow(failure);
-    };
-    tampered((update) => {
-      update.version = "0.9.0";
-    }, "AppImage manifest version mismatch");
-    tampered((update) => {
-      update.deltas = [];
-    }, "Unexpected AppImage update");
-    tampered((update) => {
-      update.signature = signArchiveUpdate(Buffer.from("other"), keys.archive);
-    }, "Archive update signature mismatch");
-
-    // The Debian package, which the Linux build must hold too.
-    const noDeb = linux();
-    rmSync(path.join(noDeb, "build/linux-amd64/astrlink_1.0.0_amd64.deb"));
-    expect(() =>
-      stageUpdate(noDeb, "linux-x86_64", "v1.0.0", keys.env),
-    ).toThrow("Missing astrlink_1.0.0_amd64.deb");
-    const debManifest = path.join(packages, debManifestName("linux-amd64")),
-      debWritten = readFileSync(debManifest, "utf8");
-    writeFileSync(manifest, written);
-    for (const [change, failure] of [
-      [
-        (u: Record<string, unknown>) => (u.version = "0.9.0"),
-        "Debian package manifest version mismatch",
-      ],
-      [
-        (u: Record<string, unknown>) => (u.deltas = []),
-        "Unexpected Debian package update",
-      ],
-    ] as const) {
-      const update = JSON.parse(debWritten);
-      change(update);
-      writeFileSync(debManifest, JSON.stringify(update));
-      expect(() =>
-        verifyArchiveUpdate(
-          packages,
-          "linux-amd64",
-          "v1.0.0",
-          keys.env.MYGO_UPDATER_PUBLIC_KEY,
-        ),
-      ).toThrow(failure);
-    }
   });
 
-  it("names the Debian package as astrlink-updatepack and GitHub do", () => {
-    expect(debName("linux-amd64", "1.0.0")).toBe("astrlink_1.0.0_amd64.deb");
-    expect(debName("linux-amd64", "1.0.0-rc.1")).toBe(
-      "astrlink_1.0.0.rc.1_amd64.deb",
-    );
-    expect(debName("linux-amd64", "1.0.0-rc-1+build.2")).toBe(
-      "astrlink_1.0.0.rc.1.build.2_amd64.deb",
-    );
-    expect(debName("darwin-arm64", "1.0.0")).toBeNull();
-  });
-
-  it("signs AppImage updates as astrlink-updatepack does, with the original signing format", () => {
-    expect(appImageName("linux-amd64", "1.0.0-rc.1")).toBe(
-      "AstrLink_1.0.0-rc.1_amd64.AppImage",
-    );
-    expect(appImageName("windows-amd64", "1.0.0")).toBeNull();
+  it("signs archive updates as astrlink-updatepack does, with the original signing format", () => {
     const keys = archiveKeys(),
       other = archiveKeys(),
       bytes = Buffer.from("an AppImage");
@@ -802,8 +581,7 @@ describe("release updates", () => {
         ),
       ).toThrow(failure);
     };
-    corrupt("last", "astrlink-1.0.0-linux-amd64.tar.gz", "size mismatch");
-    corrupt("last", "AstrLink_1.0.0_amd64.AppImage", "size mismatch");
+    corrupt("last", "astrlink-1.0.0-windows-amd64.tar.gz", "size mismatch");
     corrupt("partial", "AstrLink-macOS-arm64.app.tar.gz", "checksum");
   });
   it("adds a late platform to a published release without replacing a listed package", () => {
@@ -820,7 +598,6 @@ describe("release updates", () => {
     expect(Object.keys(manifest.platforms)).toEqual([
       "darwin-aarch64",
       "windows-x86_64",
-      "linux-x86_64",
       "darwin-x86_64",
     ]);
     expect(manifest.notes).toBe("Notes");
@@ -908,9 +685,6 @@ describe("release updates", () => {
       expect(github.batches[1]).toEqual([
         "SHA256SUMS",
         "update-darwin-arm64.json",
-        "update-linux-amd64-appimage.json",
-        "update-linux-amd64-deb.json",
-        "update-linux-amd64.json",
         "update-windows-amd64.json",
       ]);
       expect(github.batches[2]).toEqual(["latest.json"]);

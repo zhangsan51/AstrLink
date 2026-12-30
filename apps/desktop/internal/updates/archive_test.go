@@ -26,7 +26,7 @@ func TestArchiveVerificationAndFallback(t *testing.T) {
 	raw := b.Bytes()
 	base := repository + "/releases/download/v2.0.0/"
 	bad := []byte("not a delta")
-	offer := manifest{Version: "2.0.0", URL: base + "astrlink-2.0.0-linux-amd64.tar.gz", Size: int64(len(raw)), Signature: k.sign(raw), Deltas: []delta{{From: "1.0.0", URL: base + "astrlink-1.0.0-to-2.0.0-linux-amd64.delta", Size: int64(len(bad)), Signature: k.sign(bad)}}}
+	offer := manifest{Version: "2.0.0", URL: base + "astrlink-2.0.0-windows-amd64.tar.gz", Size: int64(len(raw)), Signature: k.sign(raw), Deltas: []delta{{From: "1.0.0", URL: base + "astrlink-1.0.0-to-2.0.0-windows-amd64.delta", Size: int64(len(bad)), Signature: k.sign(bad)}}}
 	for _, tc := range []string{"invalid delta", "wrong key", "bad signature", "truncated", "version", "target", "url", "not newer"} {
 		t.Run(tc, func(t *testing.T) {
 			u := ArchiveUpdater{CurrentVersion: "1.0.0", PublicKey: k.public, Target: testTarget, AppPath: t.TempDir()}
@@ -42,7 +42,7 @@ func TestArchiveVerificationAndFallback(t *testing.T) {
 			case "version":
 				m.Version = "3.0.0"
 			case "target":
-				u.Target = "windows-amd64"
+				u.Target = "darwin-arm64"
 			case "url":
 				m.URL = "https://example.org/archive"
 			case "not newer":

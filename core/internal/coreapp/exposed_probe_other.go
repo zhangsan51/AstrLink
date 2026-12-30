@@ -3,7 +3,7 @@
 package coreapp
 
 // probeExposedPort is a no-op where the wildcard bind itself fails when any
-// process holds the port, as Linux refuses the overlap.
+// process holds the port.
 func probeExposedPort(string) error {
 	return nil
 }

@@ -1,8 +1,6 @@
 package shell
 
 import (
-	"runtime"
-
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/desktop"
 )
@@ -52,22 +50,13 @@ func secondary(tray *desktop.Tray, fn func()) {
 	}
 }
 
-func CanShowInactive() bool {
-	if runtime.GOOS != "linux" {
-		return true
-	}
-	_, patched := any((*desktop.Window)(nil)).(inactiveWindow)
-	return patched && capabilities().Place && hasInactiveHint()
-}
+func CanShowInactive() bool { return true }
 
 func showInactive(w *desktop.Window, panel bool) {
 	// Stock Show is inactive for ordinary windows on macOS and Windows.
 	if !panel {
 		if v, ok := any(w).(inactiveWindow); ok {
 			v.ShowInactive()
-			return
-		}
-		if runtime.GOOS == "linux" {
 			return
 		}
 	}

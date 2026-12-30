@@ -23,7 +23,6 @@ type trayProjection struct {
 	display            currency.Display
 	digest             *UsageDigest
 	now, digestAt      time.Time
-	pending            traypanel.ACPPending
 	credentialPending  *traypanel.PendingCredential
 	refreshing         bool
 	copied, copyFailed bool
@@ -75,7 +74,6 @@ func (s trayProjection) model() *traypanel.Model {
 	if v.Phase != core.PhaseReady {
 		return m
 	}
-	m.ACPPending = s.pending
 	if v.ActiveRawGrants > 0 {
 		for _, g := range s.grants {
 			scope := "rawAccess.active.scopeRequest"

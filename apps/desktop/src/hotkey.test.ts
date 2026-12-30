@@ -9,7 +9,6 @@ describe("desktop shortcuts", () => {
     expect(formatHotkey("mod+shift+q", "windows")).toBe("Ctrl+Shift+Q");
     expect(formatHotkey("alt+meta+space", "macos")).toBe("Option+Cmd+Space");
     expect(formatHotkey("meta+f12", "windows")).toBe("Win+F12");
-    expect(formatHotkey("meta+1", "linux")).toBe("Super+1");
   });
 
   it("uses ANSI positions for Carbon and the logical letter on other desktop layouts", () => {
@@ -20,7 +19,6 @@ describe("desktop shortcuts", () => {
     });
     expect(recordHotkey(stroke, "macos")).toBe("ctrl+y");
     expect(recordHotkey(stroke, "windows")).toBe("ctrl+z");
-    expect(recordHotkey(stroke, "linux")).toBe("ctrl+z");
     const option = new KeyboardEvent("keydown", {
       key: "Dead",
       code: "KeyE",
@@ -36,6 +34,6 @@ describe("desktop shortcuts", () => {
       code: "Numpad1",
       ctrlKey: true,
     });
-    expect(recordHotkey(keypad, "linux")).toBeNull();
+    expect(recordHotkey(keypad, "windows")).toBeNull();
   });
 });

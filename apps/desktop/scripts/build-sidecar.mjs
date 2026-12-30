@@ -36,7 +36,6 @@ const windowsRuntimeVersion = "1.31.0";
 const windowsRuntimeOrtSysVersion = "2.0.0-rc.15";
 const macOSRuntimeLibraryName = `libonnxruntime.${onnxRuntimeVersion}.dylib`;
 const coreMLRuntimeLibraryName = `libonnxruntime.${coreMLRuntimeVersion}.dylib`;
-const linuxRuntimeLibraryName = `libonnxruntime.so.${onnxRuntimeVersion}`;
 const onnxRuntimeLicense = {
   source: "LICENSE",
   name: "LICENSE.txt",
@@ -99,10 +98,6 @@ const macOSRuntimeAssets = {
 const coreMLRuntimeAssets = {
   "aarch64-apple-darwin": "runtimes/osx-arm64/native/libonnxruntime.dylib",
 };
-const linuxRuntimeAssets = {
-  "x86_64-unknown-linux-gnu": "runtimes/linux-x64/native/libonnxruntime.so",
-};
-
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 const desktopDirectory = path.resolve(scriptDirectory, "..");
 const repositoryRoot = path.resolve(desktopDirectory, "../..");
@@ -121,14 +116,11 @@ const executableSuffix = target.includes("windows") ? ".exe" : "";
 // (installer/windows.nsh).
 const binariesDirectory = path.join(desktopDirectory, "build", "staging");
 // The NSGo app ships resources/<os>-<arch> merged into its resource
-// directory: the programs under bin/, the Linux ONNX Runtime under
-// onnxruntime/ and the license notices under notices/. Each program keeps
-// its plain name, so Core finds its workers beside it.
+// directory: the programs under bin/ and the license notices under notices/.
+// Each program keeps its plain name, so Core finds its workers beside it.
 const resourcePlatform = {
   "aarch64-apple-darwin": "darwin-arm64",
   "x86_64-apple-darwin": "darwin-amd64",
-  "x86_64-unknown-linux-gnu": "linux-amd64",
-  "aarch64-unknown-linux-gnu": "linux-arm64",
   "x86_64-pc-windows-msvc": "windows-amd64",
   "aarch64-pc-windows-msvc": "windows-arm64",
 }[target];
@@ -287,35 +279,6 @@ function stageCoreMLRuntime() {
   );
 }
 
-async function stageLinuxRuntime() {
-  const entry = linuxRuntimeAssets[target];
-  if (!entry) {
-    if (target.includes("-linux-")) {
-      throw new Error(`Unsupported Linux target for ONNX Runtime: ${target}`);
-    }
-    return;
-  }
-
-  const runtimeSource = await extractOnnxRuntimeLibrary(
-    onnxRuntimeVersion,
-    entry,
-    linuxRuntimeLibraryName,
-  );
-  const runtimeDestinations = [
-    path.join(workerDirectory, "target", "release", linuxRuntimeLibraryName),
-    path.join(
-      classifierWorkerDirectory,
-      "target",
-      "release",
-      linuxRuntimeLibraryName,
-    ),
-    path.join(binariesDirectory, linuxRuntimeLibraryName),
-    // The desktop hands Core this path (ASTRLINK_ONNX_RUNTIME_PATH).
-    path.join(resourcesDirectory, "onnxruntime", linuxRuntimeLibraryName),
-  ];
-  return { runtimeSource, runtimeDestinations };
-}
-
 function assertWindowsRuntimeVersion() {
   const locked = /^name = "ort-sys"\r?\nversion = "([^"]+)"/m;
   for (const directory of [workerDirectory, classifierWorkerDirectory]) {
@@ -346,7 +309,7 @@ if (process.argv.includes("--test-runtime-only")) {
   // Worker tests load the runtime beside their test executables. They do not
   // need packaged sidecars, license resources, or the Windows VC installer.
   // On Windows, ort-sys stages its runtime dependencies during cargo test.
-  const runtime = (await stageMacOSRuntime()) ?? (await stageLinuxRuntime());
+  const runtime = await stageMacOSRuntime();
   if (runtime) {
     for (const directory of [workerDirectory, classifierWorkerDirectory]) {
       const destination = path.join(
@@ -456,7 +419,6 @@ stageProgram(inputOutput, "astrlink-input");
 
 const macOSRuntime = await stageMacOSRuntime();
 const coreMLRuntime = await stageCoreMLRuntime();
-const linuxRuntime = await stageLinuxRuntime();
 
 buildWorkers(path.join(repositoryRoot, "apps"), target, {
   reuse: process.env.ASTRLINK_REUSE_WORKERS === "1",
@@ -469,16 +431,6 @@ for (const runtime of [macOSRuntime, coreMLRuntime]) {
     copyFileSync(runtime.runtimeSource, destination);
   }
   console.log(`Staged pinned ONNX Runtime ${runtime.version} for macOS.`);
-}
-
-if (linuxRuntime) {
-  for (const destination of linuxRuntime.runtimeDestinations) {
-    mkdirSync(path.dirname(destination), { recursive: true });
-    copyFileSync(linuxRuntime.runtimeSource, destination);
-  }
-  console.log(
-    `Staged pinned ONNX Runtime ${onnxRuntimeVersion} for Linux x64.`,
-  );
 }
 
 const builtWorker = path.join(

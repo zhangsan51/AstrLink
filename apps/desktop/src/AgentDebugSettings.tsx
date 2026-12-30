@@ -61,7 +61,6 @@ import {
 
 const updateOrder = { available: 0, modified: 1, updated: 2 };
 const updateNotes: Record<string, string> = {
-  "acp-delegate/0.3.1": "agentDebug.updates.roleGroups",
   "astrlink-private-input/0.3.0": "agentDebug.updates.sessionSupport",
   "astrlink-private-input/0.4.0": "agentDebug.updates.fieldSupport",
   "astrlink-private-input/0.5.0": "agentDebug.updates.reuseScope",

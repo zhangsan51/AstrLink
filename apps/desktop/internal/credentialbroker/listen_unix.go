@@ -15,7 +15,7 @@ import (
 )
 
 func listenLocal(dir string, server *http.Server) (net.Listener, error) {
-	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+	if runtime.GOOS != "darwin" {
 		return nil, errors.New("unsupported")
 	}
 	if !filepath.IsAbs(dir) {

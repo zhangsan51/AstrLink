@@ -10,14 +10,11 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/QuantumNous/astrlink/desktop/internal/instance"
 	"github.com/QuantumNous/astrlink/desktop/internal/keystore"
 	"github.com/QuantumNous/astrlink/desktop/internal/prefs"
 )
 
 const (
-	linuxONNXRuntimePathEnv  = "ASTRLINK_ONNX_RUNTIME_PATH"
-	linuxONNXRuntimeResource = "onnxruntime/libonnxruntime.so.1.23.2"
 	// binaryName is the Core executable staged beside the desktop.
 	binaryName = "astrlink-core"
 )
@@ -46,10 +43,8 @@ type launchSettings struct {
 // followsSessionLock says whether goos reports the session locking reliably
 // enough for Core to drop its raw unlock idle timeout. The desktop ends the
 // raw unlock when the screen locks, the computer sleeps, or the user switches
-// away, so on macOS and Windows Core keeps an unlock open until that lock
-// with --raw-unlock-until-lock. Linux follows logind where it runs, but Core
-// keeps its idle timeout there too, since a desktop without logind sends no
-// signal at all.
+// away, so Core keeps an unlock open until that lock with
+// --raw-unlock-until-lock.
 func followsSessionLock(goos string) bool {
 	return goos == "darwin" || goos == "windows"
 }
@@ -62,11 +57,6 @@ func sidecarArgs(goos string, parentPID int, dataDirectory string, launch launch
 		"--data-dir", dataDirectory,
 		"--inference-listen", launch.inference.address(),
 	}
-	relayInstance := "default"
-	if filepath.Base(dataDirectory) == instance.IsolatedIdentifier {
-		relayInstance = "dev"
-	}
-	arguments = append(arguments, "--acp-instance", relayInstance)
 	// Other devices are configured with the saved port, so an exposed
 	// gateway never moves to a random one; Core reports the occupied port.
 	if launch.inference.listen == prefs.ListenLoopback {
@@ -130,15 +120,10 @@ func recoveryDelay(attempt uint8) time.Duration {
 	return time.Duration(1<<shift) * time.Second
 }
 
-func linuxONNXRuntimePath(resourceDirectory string) string {
-	return filepath.Join(resourceDirectory, filepath.FromSlash(linuxONNXRuntimeResource))
-}
-
 // Locate finds the Core executable and the resource root it ships in.
-// `make desktop-sidecar` stages Core, its workers and the Linux ONNX Runtime
-// under resources/<os>-<arch>, which packaging flattens into the resource
-// directory as bin/ and onnxruntime/; a `go run` reads them where they were
-// staged.
+// `make desktop-sidecar` stages Core and its workers under
+// resources/<os>-<arch>, which packaging flattens into the resource
+// directory as bin/; a `go run` reads them where they were staged.
 func Locate(resourceDirectory string) (binary, root string, err error) {
 	name := binaryName
 	if runtime.GOOS == "windows" {

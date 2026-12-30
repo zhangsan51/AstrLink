@@ -74,8 +74,7 @@ func sameID(a, b any) bool {
 }
 
 // electronLocked reports Chromium's lock in the data folder while a client
-// runs: a link to `<host>-<pid>` on macOS and Linux, a file gone on exit on
-// Windows.
+// runs: a link to `<host>-<pid>` on macOS, a file gone on exit on Windows.
 func electronLocked(dir string, windows bool) bool {
 	if windows {
 		_, err := os.Stat(filepath.Join(dir, "lockfile"))

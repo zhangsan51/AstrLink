@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/QuantumNous/astrlink/core/agentskills"
-	"github.com/QuantumNous/astrlink/core/internal/acprelay"
 	"github.com/QuantumNous/astrlink/core/internal/controlapi"
 	"github.com/QuantumNous/astrlink/core/internal/storage/rawseal"
 )
@@ -82,7 +81,6 @@ type RawPassword interface {
 }
 
 type Config struct {
-	ACP         *acprelay.Hub
 	RawPassword RawPassword
 	// Control is the control API handler. Signed-in requests reach it as
 	// operator.
@@ -98,7 +96,6 @@ type Config struct {
 }
 
 type Handler struct {
-	acp           *acprelay.Hub
 	rawPassword   RawPassword
 	control       http.Handler
 	sessions      *Sessions
@@ -114,7 +111,6 @@ func New(config Config) (*Handler, error) {
 		return nil, errors.New("control handler and raw password are required")
 	}
 	handler := &Handler{
-		acp:           config.ACP,
 		rawPassword:   config.RawPassword,
 		control:       config.Control,
 		sessions:      config.Sessions,
@@ -154,10 +150,6 @@ func (handler *Handler) ServeHTTP(writer http.ResponseWriter, request *http.Requ
 	switch {
 	case path == agentskills.DownloadPath:
 		agentskills.Download(writer, request)
-	case handler.acp != nil && path == acprelay.RemotePath:
-		handler.signedIn(handler.acp.Management)(writer, request)
-	case handler.acp != nil && strings.HasPrefix(path, acprelay.RemotePath+"/"):
-		handler.acp.ServeHTTP(writer, request)
 	case path == StatusPath:
 		handler.status(writer, request)
 	case path == SetupPath:

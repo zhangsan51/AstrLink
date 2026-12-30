@@ -185,7 +185,6 @@ type pendingAttemptRecord struct {
 }
 
 type recordSession struct {
-	acpCallID      string
 	clientType     contract.ClientType
 	clientHost     contract.ClientHost
 	channelBinding *channelBindingAttempt
@@ -626,7 +625,6 @@ func (session *recordSession) recordSnapshot(
 			session.hasUpstreamHTTPStatus && session.upstreamHTTPStatus >= 200 && session.upstreamHTTPStatus < 300,
 		ClientType:         session.clientType,
 		ClientHost:         session.clientHost,
-		ACPCallID:          session.acpCallID,
 		ID:                 session.id,
 		ParentRequestID:    session.delegatedParent,
 		AttemptIndex:       session.attemptIndex,

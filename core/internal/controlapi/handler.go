@@ -45,8 +45,6 @@ const (
 )
 
 type Dependencies struct {
-	// ACPRelay manages local agent processes. Only desktop operators can use it.
-	ACPRelay           http.HandlerFunc
 	BuiltinToolTester  BuiltinToolTester
 	PricingStore       PricingStore
 	PricingManager     *pricing.Manager
@@ -373,9 +371,6 @@ func newHandler(version contract.VersionResponse, dependencies Dependencies) (*H
 		handler.registerServiceRoutes()
 	}
 	handler.registerClaudeCLIRoutes()
-	if dependencies.ACPRelay != nil {
-		handler.mux.HandleFunc("/control/v1/acp-relay", handler.authenticated(dependencies.ACPRelay, RoleOperator))
-	}
 	handler.mux.HandleFunc(ServiceOrderPath, handler.authenticated(handler.serviceOrderResource, RoleObserver))
 	handler.mux.HandleFunc(ServicePackagesPath, handler.authenticated(handler.servicePackagesResource, RoleObserver))
 	handler.mux.HandleFunc(ServicePackagesPath+"/", handler.authenticated(handler.servicePackagesResource, RoleObserver))

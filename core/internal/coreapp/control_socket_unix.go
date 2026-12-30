@@ -34,8 +34,7 @@ type uidCheckedListener struct {
 
 // Accept drops a connection from another user and keeps listening.
 // http.Server.Serve stops on a non-temporary Accept error, so returning the
-// rejection would let any root process (sudo astrlink, docker exec -u root)
-// shut Core down by connecting.
+// rejection would let any root process shut Core down by connecting.
 func (listener *uidCheckedListener) Accept() (net.Conn, error) {
 	for {
 		conn, err := listener.Listener.Accept()

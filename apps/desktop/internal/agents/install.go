@@ -91,7 +91,6 @@ var (
 	// placeholder.
 	placeholderBundle = loadBundle("redaction-placeholders", "0.1.0", false,
 		"SKILL.md", "references/shapes.md", "manifest.json")
-	delegateBundle = loadBundle("acp-delegate", "0.3.1", false, "SKILL.md", "manifest.json")
 )
 
 // AgentSkillID names a skill AstrLink installs.
@@ -103,10 +102,9 @@ const (
 	SkillAPIAuthorization      AgentSkillID = "api-authorization"
 	SkillAstrlinkDebug         AgentSkillID = "astrlink-debug"
 	SkillRedactionPlaceholders AgentSkillID = "redaction-placeholders"
-	SkillACPDelegate           AgentSkillID = "acp-delegate"
 )
 
-var allSkills = []AgentSkillID{SkillAstrlinkDebug, SkillRedactionPlaceholders, SkillACPDelegate, SkillPrivateInput}
+var allSkills = []AgentSkillID{SkillAstrlinkDebug, SkillRedactionPlaceholders, SkillPrivateInput}
 
 func (id AgentSkillID) canonical() AgentSkillID {
 	if id == SkillAPIAuthorization {
@@ -121,9 +119,6 @@ func (id AgentSkillID) Valid() bool { return slices.Contains(allSkills, id.canon
 func (id AgentSkillID) bundle() *skillBundle {
 	if id.canonical() == SkillPrivateInput {
 		return privateInputBundle
-	}
-	if id == SkillACPDelegate {
-		return delegateBundle
 	}
 	if id == SkillRedactionPlaceholders {
 		return placeholderBundle
@@ -296,9 +291,8 @@ type InstallContext struct {
 	// user's agent tools, so either one writes and checks the same guards.
 	DataDirectories []string
 	// RawKeyPins is the raw key pin file of every instance, denied like the
-	// data directories. It lives in the config directory, apart from the
-	// data on Linux, and is listed even for an instance that keeps its pins
-	// in the keychain.
+	// data directories. It is listed even for an instance that keeps its
+	// pins in the keychain.
 	RawKeyPins []string
 	// Dirs is where the tools in Home keep their configuration.
 	Dirs ToolDirs
@@ -453,29 +447,16 @@ func Install(context *InstallContext, skillIDs []AgentSkillID, tools []AgentTool
 	if len(tools) == 0 {
 		return InstallReceipt{}, errors.New("select at least one agent tool to install")
 	}
-	policies := map[string]string{}
 	for _, tool := range tools {
 		home, ok := context.homeFor(tool.distribution())
 		if !ok {
 			return InstallReceipt{}, fmt.Errorf("WSL distribution %s is no longer available", tool.distribution())
 		}
-		if !agentskills.ValidApproval(tool.Approval) || ((tool.Approval != "" || tool.PiExtension != nil) && !slices.Contains(skillIDs, SkillACPDelegate)) || (tool.PiExtension != nil && tool.ID != ToolPi) {
+		if !agentskills.ValidApproval(tool.Approval) {
 			return InstallReceipt{}, errors.New("invalid delegation skill options")
-		}
-		if tool.Approval != "" {
-			path := toolSkillDir(home, delegateBundle, tool.ID)
-			if existing := policies[path]; existing != "" && existing != tool.Approval {
-				return InstallReceipt{}, errors.New("shared clients require the same approval policy")
-			}
-			policies[path] = tool.Approval
 		}
 		if !toolDetected(home, tool.ID) {
 			return InstallReceipt{}, fmt.Errorf("selected agent tool %s is no longer detected", tool.ID.debugName())
-		}
-		if tool.ID == ToolCodex && slices.Contains(skillIDs, SkillACPDelegate) {
-			if err := agentskills.PreflightCodexInstructions(codexAgentsPath(home)); err != nil {
-				return InstallReceipt{}, err
-			}
 		}
 	}
 	needsCLI := false
@@ -489,13 +470,6 @@ func Install(context *InstallContext, skillIDs []AgentSkillID, tools []AgentTool
 		return InstallReceipt{}, errors.New("unable to locate astrlink-cli. Build desktop sidecars first (bun run sidecar:build).")
 	}
 	files := []string{}
-	if slices.Contains(skillIDs, SkillACPDelegate) {
-		path, err := installACPLauncher(acpBinaryDest(context.Home), context.CLISource)
-		if err != nil {
-			return InstallReceipt{}, err
-		}
-		files = append(files, path)
-	}
 	var cliBinary *string
 	if needsCLI {
 		cliDest := cliBinaryDest(context.Home)
@@ -543,11 +517,7 @@ func Install(context *InstallContext, skillIDs []AgentSkillID, tools []AgentTool
 		})
 		for _, id := range toolIDs {
 			for _, skill := range skills {
-				policy := ""
-				if skill == SkillACPDelegate {
-					policy = policies[toolSkillDir(home, delegateBundle, id)]
-				}
-				path, rollback, err := installTool(home, skill.bundle(), id, policy)
+				path, rollback, err := installTool(home, skill.bundle(), id)
 				if err != nil {
 					return undo(err)
 				}
@@ -557,34 +527,12 @@ func Install(context *InstallContext, skillIDs []AgentSkillID, tools []AgentTool
 				homeFiles = append(homeFiles, path)
 			}
 		}
-		for _, tool := range tools {
-			if tool.distribution() != home.Distribution() || tool.PiExtension == nil {
-				continue
-			}
-			if *tool.PiExtension {
-				path, err := agentskills.InstallPiExtension(home.PiAgentDir(), home.Shown(acpBinaryDest(home.Host)))
-				if err != nil {
-					return undo(err)
-				}
-				homeFiles = append(homeFiles, path)
-			} else if err := removePiWatcher(home); err != nil {
-				return undo(err)
-			}
-		}
 		if needsCLI {
 			guards, err := installHostGuards(context, home, toolIDs)
 			if err != nil {
 				return undo(err)
 			}
 			homeFiles = append(homeFiles, guards...)
-		}
-		if slices.Contains(skills, SkillACPDelegate) && slices.Contains(toolIDs, ToolCodex) {
-			rollbackHint, err := installCodexDelegate(home)
-			if err != nil {
-				return undo(err)
-			}
-			rollbacks = append(rollbacks, rollbackHint)
-			homeFiles = append(homeFiles, codexAgentsPath(home), hostGuardsPath(home.Dir()))
 		}
 		// A distribution keeps its own receipt, so it syncs and uninstalls
 		// like the desktop user's home.
@@ -690,23 +638,10 @@ func Uninstall(context *InstallContext) error {
 	if err := RemovePath(cliBinaryDest(context.Home)); err != nil {
 		return err
 	}
-	if err := RemovePath(acpBinaryDest(context.Home)); err != nil {
-		return err
-	}
 	return RemovePath(receiptPath(context.Home))
 }
 
-func removePiWatcher(home Home) error {
-	if agentskills.PiExtensionPresent(home.PiAgentDir(), home.Shown(acpBinaryDest(home.Host))) {
-		return RemovePath(agentskills.PiExtensionPath(home.PiAgentDir()))
-	}
-	return nil
-}
-
 func uninstallHome(home Home) error {
-	if err := removePiWatcher(home); err != nil {
-		return err
-	}
 	if err := retireOldInput(home); err != nil {
 		return err
 	}
@@ -752,11 +687,6 @@ func SyncInstalledSkills(home Home) error {
 			if err := writeSkillTree(home, bundle, canonical); err != nil {
 				return err
 			}
-			if skill == SkillACPDelegate {
-				if err := syncCodexDelegate(home); err != nil {
-					return err
-				}
-			}
 		}
 		for _, id := range allTools {
 			if id.usesSharedSkills() {
@@ -779,13 +709,6 @@ func SyncInstalledSkills(home Home) error {
 // until a CLI exists. A skill-only install never gains a CLI here.
 func SyncInstalledCLI(context *InstallContext) error {
 	defer LockHostFiles()()
-	for _, dest := range []string{acpBinaryDest(context.Home), editorACPBinaryDest(context.Home)} {
-		if isFile(dest) && isFile(context.CLISource) {
-			if _, err := installACPLauncher(dest, context.CLISource); err != nil {
-				return err
-			}
-		}
-	}
 	receipt, ok, err := ReadOptional(receiptPath(context.Home))
 	if err != nil {
 		return err
@@ -1046,34 +969,6 @@ func cliBinaryDest(home string) string {
 	return filepath.Join(AstrlinkHome(home), "bin", name)
 }
 
-func acpBinaryDest(home string) string {
-	dest := cliBinaryDest(home)
-	return filepath.Join(filepath.Dir(dest), "astrlink-acp"+filepath.Ext(dest))
-}
-
-// Editor configuration has its own lifetime. Uninstalling agent skills
-// must leave already configured native editors working.
-func editorACPBinaryDest(home string) string {
-	return filepath.Join(AstrlinkHome(home), "acp", filepath.Base(acpBinaryDest(home)))
-}
-
-// ACPLauncher is where InstallACPLauncher puts the launcher.
-func ACPLauncher(home string) string { return editorACPBinaryDest(home) }
-
-// InstallACPLauncher supplies a native editor with its stdio entry point
-// even if the user has never installed a skill.
-func InstallACPLauncher(home, source string) (string, error) {
-	defer LockHostFiles()()
-	return installACPLauncher(editorACPBinaryDest(home), source)
-}
-
-func installACPLauncher(dest, source string) (string, error) {
-	if !isFile(source) {
-		return "", errors.New("the bundled ACP launcher is unavailable")
-	}
-	return dest, copyCLIBinary(source, dest)
-}
-
 func legacyMCPBinaryDest(home string) string {
 	name := "astrlink-mcp"
 	if runtime.GOOS == "windows" {
@@ -1164,12 +1059,6 @@ func skillStatus(home Home, skill AgentSkillID, id AgentToolID, detected bool) A
 	bundle := skill.bundle()
 	dir := toolSkillDir(home, bundle, id)
 	previewPaths := []string{dir}
-	if skill == SkillACPDelegate {
-		previewPaths = append(previewPaths, acpBinaryDest(home.Host))
-		if id == ToolCodex {
-			previewPaths = append(previewPaths, codexAgentsPath(home), hostGuardsPath(home.Dir()))
-		}
-	}
 	if bundle.needsCLI {
 		previewPaths = append(previewPaths, cliBinaryDest(home.Host))
 		if access, ok := toolCLIAccessPath(home, id); ok {
@@ -1186,7 +1075,7 @@ func skillStatus(home Home, skill AgentSkillID, id AgentToolID, detected bool) A
 	// A shared installation only counts for a tool that is actually present.
 	status := AgentSkillStatus{
 		ID:           skill,
-		Installed:    detected && skillPresent(dir, canonicalSkillDir(home.Dir(), bundle)) && (skill != SkillACPDelegate || isFile(acpBinaryDest(home.Host))),
+		Installed:    detected && skillPresent(dir, canonicalSkillDir(home.Dir(), bundle)),
 		PreviewPaths: deduplicatePaths(previewPaths),
 	}
 	if skill == SkillPrivateInput && detected {
@@ -1196,20 +1085,11 @@ func skillStatus(home Home, skill AgentSkillID, id AgentToolID, detected bool) A
 			return status
 		}
 	}
-	if status.Installed || skill == SkillACPDelegate {
+	if status.Installed {
 		if m, ok := readManagedManifest(dir); ok && m.isOurs(bundle) {
 			if status.Installed {
 				status.Update = m.update(bundle, dir)
 			}
-			if skill == SkillACPDelegate {
-				status.Approval = m.approval
-			}
-		}
-	}
-	if skill == SkillACPDelegate {
-		if id == ToolPi {
-			status.PiExtensionPath = agentskills.PiExtensionPath(home.PiAgentDir())
-			status.PiExtension = agentskills.PiExtensionPresent(home.PiAgentDir(), home.Shown(acpBinaryDest(home.Host)))
 		}
 	}
 	return status
@@ -1286,7 +1166,7 @@ func writeCanonicalSkill(home Home, bundle *skillBundle) (string, error) {
 	return dest, writeSkillTree(home, bundle, dest)
 }
 
-func installTool(home Home, bundle *skillBundle, id AgentToolID, approval string) (string, func() error, error) {
+func installTool(home Home, bundle *skillBundle, id AgentToolID) (string, func() error, error) {
 	skill := toolSkillDir(home, bundle, id)
 	if bundle == privateInputBundle {
 		if update := oldInputStatus(home, id); update != nil {
@@ -1302,12 +1182,7 @@ func installTool(home Home, bundle *skillBundle, id AgentToolID, approval string
 			return "", nil, err
 		}
 	}
-	// Snapshot after migration so a legacy install counts as existing.
-	if bundle == delegateBundle && id == ToolCodex {
-		rollback, err := installCodexDelegateTree(home, skill, approval)
-		return skill, rollback, err
-	}
-	return skill, nil, writeSkillTreeWithPolicy(home, bundle, skill, approval)
+	return skill, nil, writeSkillTree(home, bundle, skill)
 }
 
 func uninstallTool(home Home, bundle *skillBundle, id AgentToolID) error {
@@ -1329,26 +1204,19 @@ func uninstallTool(home Home, bundle *skillBundle, id AgentToolID) error {
 }
 
 func writeSkillTree(home Home, bundle *skillBundle, dest string) error {
-	return writeSkillTreeWithPolicy(home, bundle, dest, "")
-}
-
-func writeSkillTreeWithPolicy(home Home, bundle *skillBundle, dest, approval string) error {
-	return writeSkillTreeTracked(home, bundle, dest, approval, nil)
+	return writeSkillTreeTracked(home, bundle, dest, nil)
 }
 
 // Record the bytes passed to the writer, so a concurrent edit immediately
 // after a write cannot be mistaken for our own replacement during rollback.
 var writeSkillFile = WriteText
 
-func writeSkillTreeTracked(home Home, bundle *skillBundle, dest, approval string, written map[string]string) error {
+func writeSkillTreeTracked(home Home, bundle *skillBundle, dest string, written map[string]string) error {
 	cli := cliCommand(home)
-	if bundle == delegateBundle {
-		cli = quoteCLI(home.Shown(acpBinaryDest(home.Host)), home.Windows())
-	}
 	info, err := os.Lstat(dest)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return writeSkillFiles(home, dest, bundle, nil, cli, approval, written)
+		return writeSkillFiles(home, dest, bundle, nil, cli, written)
 	case err != nil:
 		return fmt.Errorf("unable to inspect %s: %v", dest, ioError(err))
 	case info.Mode()&fs.ModeSymlink != 0:
@@ -1358,7 +1226,7 @@ func writeSkillTreeTracked(home Home, bundle *skillBundle, dest, approval string
 		if err := RemovePath(dest); err != nil {
 			return err
 		}
-		return writeSkillFiles(home, dest, bundle, nil, cli, approval, written)
+		return writeSkillFiles(home, dest, bundle, nil, cli, written)
 	}
 	managed, ok := readManagedManifest(dest)
 	if !ok || !managed.isOurs(bundle) {
@@ -1372,18 +1240,12 @@ func writeSkillTreeTracked(home Home, bundle *skillBundle, dest, approval string
 			return nil
 		}
 	}
-	if approval == "" {
-		approval = managed.approval
-	}
 	// Keep an edited release intact. In particular, do not start directing
 	// an agent to a new helper if a local file already occupies its path.
 	if update := managed.update(bundle, dest); update != nil && update.State == "modified" {
-		if approval != managed.approval {
-			return errors.New("cannot change approval policy in a locally edited delegation skill")
-		}
 		return nil
 	}
-	return writeSkillFiles(home, dest, bundle, &managed, cli, approval, written)
+	return writeSkillFiles(home, dest, bundle, &managed, cli, written)
 }
 
 // A WSL skill uses the host's curl through interop, even with a custom
@@ -1400,7 +1262,7 @@ func renderWSLRequest(home Home, script string) string {
 	return strings.Replace(script, "# WSL desktop paths", setup, 1)
 }
 
-func writeSkillFiles(home Home, dest string, bundle *skillBundle, existing *managedManifest, cli, approval string, written map[string]string) error {
+func writeSkillFiles(home Home, dest string, bundle *skillBundle, existing *managedManifest, cli string, written map[string]string) error {
 	if err := os.MkdirAll(dest, 0o777); err != nil {
 		return fmt.Errorf("unable to create %s: %v", dest, ioError(err))
 	}
@@ -1411,9 +1273,6 @@ func writeSkillFiles(home Home, dest string, bundle *skillBundle, existing *mana
 		contents := strings.ReplaceAll(file.contents, cliPlaceholder, cli)
 		if home.WSL != nil && bundle == privateInputBundle && file.relative == "scripts/request.sh" {
 			contents = renderWSLRequest(home, contents)
-		}
-		if bundle == delegateBundle {
-			contents = agentskills.RenderDelegate(contents, cli, approval)
 		}
 		desiredHash := sha256Hex([]byte(contents))
 		overwrite := true
@@ -1450,9 +1309,6 @@ func writeSkillFiles(home Home, dest string, bundle *skillBundle, existing *mana
 			nextHashes[file.relative] = desiredHash
 		} else if hasRecorded {
 			skipped = skipped || desiredHash != recorded
-			if bundle == delegateBundle && file.relative == "SKILL.md" && existing.approval != approval {
-				return errors.New("cannot change approval policy in a locally edited delegation skill")
-			}
 			nextHashes[file.relative] = recorded
 		}
 	}
@@ -1473,7 +1329,7 @@ func writeSkillFiles(home Home, dest string, bundle *skillBundle, existing *mana
 			}
 		}
 	}
-	manifest := manifestWithPolicy(bundle, nextHashes, approval, version, previous)
+	manifest := manifestText(bundle, nextHashes, version, previous)
 	if written != nil {
 		prev, existed := written[managedFilesName]
 		if err := writeSkillFile(managedFilesPath(dest), manifest, WriteOptions{Expected: ExpectText(prev, existed)}); err != nil {
@@ -1487,14 +1343,10 @@ func writeSkillFiles(home Home, dest string, bundle *skillBundle, existing *mana
 }
 
 func writeManagedManifest(dest string, bundle *skillBundle, files map[string]string) error {
-	return writeManifestWithPolicy(dest, bundle, files, "")
+	return writeTextFile(managedFilesPath(dest), manifestText(bundle, files, bundle.version, ""))
 }
 
-func writeManifestWithPolicy(dest string, bundle *skillBundle, files map[string]string, approval string) error {
-	return writeTextFile(managedFilesPath(dest), manifestWithPolicy(bundle, files, approval, bundle.version, ""))
-}
-
-func manifestWithPolicy(bundle *skillBundle, files map[string]string, approval, version, previous string) string {
+func manifestText(bundle *skillBundle, files map[string]string, version, previous string) string {
 	hashes := map[string]any{}
 	for relative, hash := range files {
 		hashes[relative] = hash
@@ -1507,9 +1359,6 @@ func manifestWithPolicy(bundle *skillBundle, files map[string]string, approval, 
 	}
 	if previous != "" {
 		manifest["updated_from"] = previous
-	}
-	if approval != "" && bundle == delegateBundle {
-		manifest["approval"] = approval
 	}
 	return format.EncodePretty(manifest) + "\n"
 }

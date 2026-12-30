@@ -211,124 +211,6 @@ index 541f445..13448af 100644
 +		}
 +	}
 +}
-diff --git a/internal/platform/linux/linux.go b/internal/platform/linux/linux.go
-index 95eb726..e0a6f0c 100644
---- a/internal/platform/linux/linux.go
-+++ b/internal/platform/linux/linux.go
-@@ -612,7 +612,7 @@ func ResolveUpdates(c updates.Config, decide func(driver.UpdateOrigin) driver.Up
- // Run opens a window showing app and runs GTK's main loop. Call it from
- // main; it returns when the window closes.
- func Run(app engine.App, opts Options) {
--	args, err := engine.Launched(opts.LaunchFiles, opts.LaunchData)
-+	args, err := engine.Launched(opts.LaunchFiles, opts.LaunchData, opts.LaunchedAtLogin)
- 	if err != nil {
- 		engine.FailLaunch(err)
- 		return
-diff --git a/internal/platform/linux/login.go b/internal/platform/linux/login.go
-index 0630927..0858380 100644
---- a/internal/platform/linux/login.go
-+++ b/internal/platform/linux/login.go
-@@ -48,16 +48,24 @@ func appLoginEntry(id, name, executable string) (loginEntry, error) {
- 	return loginEntry{path: filepath.Join(config, "autostart", id+".desktop"), name: name, executable: executable}, nil
- }
- 
--// loginExecutable is the file the session starts: the AppImage itself for an app in one, as its runtime mounts the app at a path of the run's own, else the running executable.
-+// loginExecutable starts the outer image or installed runtime launcher when available.
- func loginExecutable() (string, error) {
- 	executable, err := os.Executable()
- 	if err != nil {
- 		return "", err
- 	}
-+	return loginProgram(executable), nil
-+}
-+
-+func loginProgram(executable string) string {
- 	if image := appimage.Path(executable); image != "" {
--		return image, nil
-+		return image
-+	}
-+	launcher := executable + "-launch"
-+	if info, err := os.Stat(launcher); err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0111 != 0 {
-+		return launcher
- 	}
--	return executable, nil
-+	return executable
- }
- 
- // desktopExecArg writes one argument of an Exec key as the Desktop Entry Specification reads it: quoted when it holds a reserved character, with ", `, $ and \ escaped inside the quotes, and % doubled, as field codes take it.
-diff --git a/internal/platform/linux/login_test.go b/internal/platform/linux/login_test.go
-index bf62398..d32dd85 100644
---- a/internal/platform/linux/login_test.go
-+++ b/internal/platform/linux/login_test.go
-@@ -131,6 +131,27 @@ func TestAppLoginEntryUsesXDGConfig(t *testing.T) {
- 	}
- }
- 
-+func TestLoginProgramPrefersLauncherOutsideImage(t *testing.T) {
-+	dir := t.TempDir()
-+	exe := filepath.Join(dir, "astrlink")
-+	t.Setenv("APPDIR", "")
-+	t.Setenv("APPIMAGE", "/home/user/AstrLink.AppImage")
-+	if got := loginProgram(exe); got != exe {
-+		t.Fatalf("unpackaged executable = %q", got)
-+	}
-+	if err := os.WriteFile(exe+"-launch", nil, 0755); err != nil {
-+		t.Fatal(err)
-+	}
-+	entry, err := appLoginEntry("dev.astrlink", "AstrLink", loginProgram(exe))
-+	if err != nil || !strings.Contains(string(entry.data()), "Exec="+desktopValue(desktopExecArg(exe+"-launch"))+" --nsgo-launched-at-login\n") {
-+		t.Fatalf("launcher entry = %q, %v", entry.data(), err)
-+	}
-+	t.Setenv("APPDIR", dir)
-+	if got := loginProgram(exe); got != os.Getenv("APPIMAGE") {
-+		t.Fatalf("AppImage executable = %q", got)
-+	}
-+}
-+
- func TestLoginEntryStartsTheAppImage(t *testing.T) {
- 	if _, err := os.Stat("/.flatpak-info"); err == nil {
- 		t.Skip("runs in a Flatpak")
-diff --git a/internal/platform/linux/web.go b/internal/platform/linux/web.go
-index d794389..b4046bd 100644
---- a/internal/platform/linux/web.go
-+++ b/internal/platform/linux/web.go
-@@ -418,10 +418,7 @@ func (w *window) configureWeb(v *view, c *driver.WebConfig) {
- 		v.web = &web{config: *c}
- 		w.keyframeChanged(v)
- 		if err := openWebKit(); err != nil {
--			webWarned.Do(func() { logging.Errorf("nsgo: WebView is not available: %v; it shows a placeholder", err) })
--			w.host(v, &v.web.hosted, webPlaceholder(), false)
--			w.report(v, driver.Event{Kind: driver.EventError, ID: v.id, Text: err.Error(),
--				Data: &driver.WebFailure{Err: err}, Navigation: &driver.WebNavigation{URL: c.Source.Src}})
-+			w.webUnavailable(v, err)
- 			return
- 		}
- 		w.makeWeb(v)
-@@ -502,6 +499,13 @@ func (w *window) webBackground(v *view) {
- 	webkitWebViewSetBackgroundColor(wv.widget, &bg)
- }
- 
-+// Every failed view reports the error, even when another view logged it first.
-+func (w *window) webUnavailable(v *view, err error) {
-+	webWarned.Do(func() { logging.Errorf("nsgo: WebView is not available: %v; it shows a placeholder", err) })
-+	w.report(v, driver.WebInitFailureEvent(v.id, v.web.config.Source.Src, err))
-+	w.host(v, &v.web.hosted, webPlaceholder(), false)
-+}
-+
- // webPlaceholder is what a web view shows without WebKitGTK, as NSH's
- // does: gray, which reads on light and dark apps alike.
- func webPlaceholder() uintptr {
-@@ -567,6 +571,10 @@ func (w *window) makeWeb(v *view) {
- 		}
- 	}
- 	wv.widget = gObjectNew(webkitWebViewGetType(), cstr("network-session"), session, uintptr(0))
-+	if wv.widget == 0 {
-+		w.webUnavailable(v, fmt.Errorf("WebKitGTK could not create the web view"))
-+		return
-+	}
- 	wv.content = webkitWebViewGetUserContentManager(wv.widget)
- 	wv.bridge = newWebBridgeState(randomWebToken)
- 	wv.page = ""
 diff --git a/internal/platform/macos/macos.go b/internal/platform/macos/macos.go
 index a122dc7..5c3dca9 100644
 --- a/internal/platform/macos/macos.go
@@ -585,7 +467,7 @@ index 819b147..aede6ac 100644
  }
  
 +// FailWebInit reports the same permanent runtime failure as the Windows
-+// and Linux backends to a headless surface's mounted WebView.
++// backend to a headless surface's mounted WebView.
 +func (s *Surface) FailWebInit(selector string, cause error) {
 +	a := s.open()
 +	a.t.Helper()

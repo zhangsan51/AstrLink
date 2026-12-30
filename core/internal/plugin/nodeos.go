@@ -59,8 +59,6 @@ func systemType() string {
 		return "Windows_NT"
 	case "darwin":
 		return "Darwin"
-	case "linux":
-		return "Linux"
 	case "freebsd":
 		return "FreeBSD"
 	}
@@ -73,9 +71,6 @@ func machineName() string {
 	case "amd64":
 		return "x86_64"
 	case "arm64":
-		if goruntime.GOOS == "linux" {
-			return "aarch64"
-		}
 		return "arm64"
 	case "386":
 		return "i686"

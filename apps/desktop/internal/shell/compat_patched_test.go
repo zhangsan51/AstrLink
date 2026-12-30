@@ -3,7 +3,6 @@ package shell
 import (
 	"os"
 	"reflect"
-	"runtime"
 	"slices"
 	"sync/atomic"
 	"testing"
@@ -117,14 +116,11 @@ func TestPatchedNSGoSecondaryTrayClick(t *testing.T) {
 
 func TestPatchedNSGoInactiveShowAndWindowFocus(t *testing.T) {
 	requirePatchedNSGo(t)
-	m, _, _ := testAppOn(t, core.OSLinux)
-	if got, want := worker(m, CanShowInactive), runtime.GOOS != "linux"; got != want {
-		t.Fatalf("CanShowInactive without placement = %v, want %v", got, want)
+	m, _, _ := testAppOn(t, core.OSMacOS)
+	if got := worker(m, CanShowInactive); !got {
+		t.Fatal("CanShowInactive = false")
 	}
-	m.SetEnvironment(core.Environment{OS: core.OSLinux, Idiom: core.IdiomDesktop, WindowCapabilities: desktop.WindowCapabilities{Place: true}})
-	if got, want := worker(m, CanShowInactive), hasInactiveHint(); got != want {
-		t.Fatalf("CanShowInactive with placement = %v, want %v", got, want)
-	}
+	m.SetEnvironment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop, WindowCapabilities: desktop.WindowCapabilities{Place: true}})
 	main, _ := testWindow(t, m, "main")
 	other, _ := testWindow(t, m, "approval")
 	checkFocus := func(s *Surface, want bool) {

@@ -31,6 +31,6 @@ it("signs only at release staging and never forwards legacy private keys", () =>
   expect(run.mock.calls[1][1]).toContain("-tag");
   expect(run.mock.calls[1][2].env.TAURI_SIGNING_PRIVATE_KEY).toBeUndefined();
   expect(() =>
-    packageUpdates(".", "linux-amd64", "1.0.0", "v1.0.0", {}, run),
+    packageUpdates(".", "windows-amd64", "1.0.0", "v1.0.0", {}, run),
   ).toThrow();
 });

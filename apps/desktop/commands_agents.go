@@ -7,14 +7,12 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/QuantumNous/astrlink/core/clientupdates"
-	"github.com/QuantumNous/astrlink/desktop/internal/acplink"
 	"github.com/QuantumNous/astrlink/desktop/internal/agents"
 	"github.com/QuantumNous/astrlink/desktop/internal/bridge"
 	cc "github.com/QuantumNous/astrlink/desktop/internal/clientconfig"
@@ -98,150 +96,6 @@ type AgentTools struct {
 	skillsReady   <-chan struct{}
 	host          *host.Host
 	refreshBroker func()
-}
-
-// PickRelayExecutable lets the operator register a local ACP program outside PATH.
-func (AgentTools) PickRelayExecutable() (*string, error) {
-	return shell.PickPath(false, "")
-}
-
-func (a AgentTools) RelayStatus(ctx context.Context) (json.RawMessage, error) {
-	res, err := control.Send(ctx, a.host, control.Request{Method: http.MethodGet, Path: control.ACPRelayPath})
-	return res.Body, err
-}
-
-func (a AgentTools) RelayHistory(ctx context.Context, filter, before string) (json.RawMessage, error) {
-	query := url.Values{"view": {"history"}, "filter": {filter}, "before": {before}}
-	res, err := control.Send(ctx, a.host, control.Request{Method: http.MethodGet, Path: control.ACPRelayPath + "?" + query.Encode()})
-	return res.Body, err
-}
-
-func (a AgentTools) RelayDetail(ctx context.Context, turn string) (json.RawMessage, error) {
-	res, err := control.Send(ctx, a.host, control.Request{Method: http.MethodGet, Path: control.ACPRelayDetailPrefix + url.QueryEscape(turn)})
-	return res.Body, err
-}
-
-func (a AgentTools) RelayAction(ctx context.Context, action json.RawMessage) (json.RawMessage, error) {
-	body, err := a.sendRelayAction(ctx, action)
-	if err != nil {
-		return body, err
-	}
-	return a.completeACPChange(ctx, action, body)
-}
-
-func (a AgentTools) sendRelayAction(ctx context.Context, action json.RawMessage) (json.RawMessage, error) {
-	res, err := control.Send(ctx, a.host, control.Request{Method: http.MethodPost, Path: control.ACPRelayPath, Body: action})
-	return res.Body, err
-}
-
-// relayLauncher is the stdio launcher ACP clients start and the desktop
-// instance it reaches; installRelayLauncher puts it in place.
-func (a AgentTools) relayLauncher() (acplink.StdioLauncher, string, error) {
-	home, err := control.UserHome()
-	if err != nil {
-		return acplink.StdioLauncher{}, "", err
-	}
-	instanceID := "default"
-	if a.host.Instance().Isolated {
-		instanceID = "dev"
-	}
-	return acplink.StdioLauncher{Path: agents.ACPLauncher(home), Instance: instanceID}, home, nil
-}
-
-func installRelayLauncher(home string) error {
-	resources, err := shell.Resources()
-	if err != nil {
-		return err
-	}
-	source, err := agents.ResolveSidecar(resources, "astrlink-cli")
-	if err != nil {
-		return err
-	}
-	_, err = agents.InstallACPLauncher(home, source)
-	return err
-}
-
-// RelayLauncher installs the launcher another ACP client starts as
-// `<path> --instance <instance> stdio <route>`.
-func (a AgentTools) RelayLauncher() (acplink.StdioLauncher, error) {
-	launcher, home, err := a.relayLauncher()
-	if err != nil {
-		return acplink.StdioLauncher{}, err
-	}
-	return launcher, installRelayLauncher(home)
-}
-
-// RelayClient reads, installs or undoes a local role connection.
-func (a AgentTools) RelayClient(ctx context.Context, request acplink.ConnectionRequest) (acplink.ConnectionStatus, error) {
-	if err := request.Validate(); err != nil {
-		return acplink.ConnectionStatus{}, err
-	}
-	launcher, home, err := a.relayLauncher()
-	if err != nil {
-		return acplink.ConnectionStatus{}, err
-	}
-	if !agents.ClientDetected(request.Client) {
-		return request.WithoutClient(home, launcher)
-	}
-	var name string
-	if request.Action == "connect" {
-		status, err := a.RelayStatus(ctx)
-		if err != nil {
-			return acplink.ConnectionStatus{}, err
-		}
-		name, err = request.ResolveRole(status)
-		if err != nil {
-			return acplink.ConnectionStatus{State: "unavailable"}, nil
-		}
-		if err := installRelayLauncher(home); err != nil {
-			return acplink.ConnectionStatus{}, err
-		}
-	}
-	return acplink.Configure(ctx, home, launcher, request, name)
-}
-
-// RelayEditors reports the routes each editor starts through ACP Link.
-func (a AgentTools) RelayEditors() ([]acplink.EditorStatus, error) {
-	launcher, home, err := a.relayLauncher()
-	if err != nil {
-		return nil, err
-	}
-	return acplink.Read(home, launcher), nil
-}
-
-// ApplyRelayEditor makes editor start exactly routes through ACP Link.
-// Without write it only previews the change; writing installs the
-// launcher first.
-func (a AgentTools) ApplyRelayEditor(ctx context.Context, editor acplink.EditorID, routes []string, write bool) (acplink.EditorChange, error) {
-	if !acplink.Valid(editor) {
-		return acplink.EditorChange{}, errors.New("unknown ACP editor")
-	}
-	status, err := a.RelayStatus(ctx)
-	if err != nil {
-		return acplink.EditorChange{}, err
-	}
-	var registry struct{ Agents []acplink.Route }
-	if err := json.Unmarshal(status, &registry); err != nil {
-		return acplink.EditorChange{}, err
-	}
-	chosen := make([]acplink.Route, 0, len(routes))
-	for _, id := range routes {
-		index := slices.IndexFunc(registry.Agents, func(route acplink.Route) bool { return route.ID == id })
-		if index < 0 {
-			return acplink.EditorChange{}, fmt.Errorf("ACP route %s no longer exists", id)
-		}
-		chosen = append(chosen, registry.Agents[index])
-	}
-	launcher, home, err := a.relayLauncher()
-	if err != nil {
-		return acplink.EditorChange{}, err
-	}
-	if write {
-		if err := installRelayLauncher(home); err != nil {
-			return acplink.EditorChange{}, err
-		}
-	}
-	return acplink.Apply(home, editor, launcher, chosen, write)
 }
 
 // AgentDebugStatus is what is installed for every tool. Stopped WSL

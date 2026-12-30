@@ -1,18 +1,4 @@
 import { isWebEdition } from "./edition";
-import type {
-  ConnectionRequest,
-  ConnectionStatus,
-} from "./native-host/bindings";
-import type {
-  RelayAction,
-  RelayEditorChange,
-  RelayEditorID,
-  RelayEditorStatus,
-  RelayCallDetail,
-  RelayHistoryPage,
-  RelayLauncher,
-  RelayStatus,
-} from "./acp-relay-model";
 import {
   consoleRequest,
   ConsoleError,
@@ -1798,89 +1784,6 @@ export async function deletePrivacyModelInstallation(
   installationId: string,
 ): Promise<void> {
   await removePrivacyModelInstallation(installationId);
-}
-
-export async function pickRelayExecutable(): Promise<string | null> {
-  requireNativeBridge();
-  return invoke<string | null>("pick_relay_executable");
-}
-
-export async function getWebPendingCount(): Promise<number> {
-  return (await consoleRequest("/console/v1/acp?view=pending")).value.pending;
-}
-
-export async function getRelayStatus(): Promise<RelayStatus> {
-  if (isWebEdition) return (await consoleRequest("/console/v1/acp")).value;
-  requireNativeBridge();
-  return invoke<RelayStatus>("acp_relay_status");
-}
-
-export async function getRelayDetail(turn: string): Promise<RelayCallDetail> {
-  if (isWebEdition) {
-    const query = new URLSearchParams({ view: "detail", turn });
-    return (await consoleRequest(`/console/v1/acp?${query}`)).value;
-  }
-  requireNativeBridge();
-  return invoke<RelayCallDetail>("acp_relay_detail", { turn });
-}
-
-export async function getRelayHistory(
-  filter: "all" | "failed",
-  before: string,
-): Promise<RelayHistoryPage> {
-  if (isWebEdition) {
-    const query = new URLSearchParams({ view: "history", filter, before });
-    return (await consoleRequest(`/console/v1/acp?${query}`)).value;
-  }
-  requireNativeBridge();
-  return invoke<RelayHistoryPage>("acp_relay_history", { filter, before });
-}
-
-export async function changeRelay(action: RelayAction): Promise<RelayStatus> {
-  if (isWebEdition)
-    return (await consoleRequest("/console/v1/acp", "POST", action)).value;
-  requireNativeBridge();
-  return invoke<RelayStatus>("acp_relay_action", { action });
-}
-
-export async function relayClient(
-  request: ConnectionRequest,
-): Promise<ConnectionStatus> {
-  requireNativeBridge();
-  return invoke<ConnectionStatus>("acp_relay_client", { request });
-}
-
-export async function getRelayEditors(): Promise<RelayEditorStatus[]> {
-  requireNativeBridge();
-  return invoke<RelayEditorStatus[]>("acp_relay_editors");
-}
-
-/** Previews, or with write applies, the routes editor starts. */
-export async function applyRelayEditor(
-  editor: RelayEditorID,
-  routes: string[],
-  write: boolean,
-): Promise<RelayEditorChange> {
-  requireNativeBridge();
-  return invoke<RelayEditorChange>("apply_acp_relay_editor", {
-    editor,
-    routes,
-    write,
-  });
-}
-
-/** Installs the stdio launcher other ACP clients start. */
-export async function getRelayLauncher(): Promise<RelayLauncher> {
-  requireNativeBridge();
-  return invoke<RelayLauncher>("acp_relay_launcher");
-}
-
-/** How many permission requests wait in ACP Link, as the host counts them. */
-export async function listenACPPermissions(
-  onCount: (count: number) => void,
-): Promise<() => void> {
-  if (!hasNativeBridge()) return () => {};
-  return listen<number>("acp-permissions", ({ payload }) => onCount(payload));
 }
 
 export async function getAgentDebugStatus(): Promise<AgentInstallStatus> {

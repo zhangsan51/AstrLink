@@ -289,33 +289,6 @@ func stubPrograms(t *testing.T, names ...string) string {
 	return dir
 }
 
-func TestLinuxTerminalsRunTheLauncherFromPath(t *testing.T) {
-	path := stubPrograms(t, "konsole", "gnome-terminal", "wezterm") + string(os.PathListSeparator) + filepath.Join(t.TempDir(), "missing")
-	if got := linuxInstalled(path); !slices.Equal(got, []TerminalApp{TerminalAppGnomeTerminal, TerminalAppKonsole, TerminalAppWezTerm}) {
-		t.Fatal(got)
-	}
-	for _, tc := range []struct {
-		app     TerminalApp
-		program string
-		args    []string
-	}{
-		{TerminalAppGnomeTerminal, "gnome-terminal", []string{"--", "/bin/sh", "/tmp/d/launch.sh"}},
-		{TerminalAppKonsole, "konsole", []string{"-e", "/bin/sh", "/tmp/d/launch.sh"}},
-		{TerminalAppWezTerm, "wezterm", []string{"start", "--", "/bin/sh", "/tmp/d/launch.sh"}},
-	} {
-		launch, err := linuxTerminalLaunch(tc.app, path, "/tmp/d/launch.sh")
-		if err != nil || filepath.Base(launch.program) != tc.program || !slices.Equal(launch.args, tc.args) || launch.wait {
-			t.Fatal(tc.app, launch, err)
-		}
-	}
-	if _, err := linuxTerminalLaunch(TerminalAppKitty, path, ""); err == nil || err.Error() != "kitty is not installed" {
-		t.Fatal(err)
-	}
-	if _, err := linuxTerminalLaunch(TerminalAppITerm2, path, ""); err == nil || err.Error() != "iTerm2 is not available on Linux" {
-		t.Fatal(err)
-	}
-}
-
 func TestWindowsTerminalsRunTheSessionScriptInPowerShell(t *testing.T) {
 	powershell := []string{"powershell.exe", "-NoLogo", "-NoExit", "-ExecutionPolicy", "Bypass", "-File", `C:\T\session.ps1`}
 	if got := windowsInstalled(stubPrograms(t)); !slices.Equal(got, []TerminalApp{TerminalAppPowerShell}) {

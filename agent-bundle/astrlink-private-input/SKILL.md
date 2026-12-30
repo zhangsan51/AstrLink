@@ -67,15 +67,14 @@ not silently move execution to the desktop.
 For a known set of fields, send one compact declaration. Each literal is one
 argument. Bind a text field as a whole argument, a password only to standard
 input. Confirm the client supports that delivery method. For example, when the
-user requests a Docker login, explain that Docker may save the login.
+user requests a GitHub CLI sign-in, explain that GitHub CLI may save the login.
 
 ```sh
-spec='{"reason":"Log in to Docker Hub. Docker may save this login.","fields":['
-spec=$spec'{"id":"account","label":"Docker ID","type":"text"},'
-spec=$spec'{"id":"password","label":"Password or token","type":"secret"}],'
-spec=$spec'"target":{"type":"terminal","program":"docker",'
-spec=$spec'"args":["login","--username",{"field":"account"},"--password-stdin"],'
-spec=$spec'"stdin":{"field":"password"}}}'
+spec='{"reason":"Sign in to GitHub CLI. GitHub CLI may save this login.","fields":['
+spec=$spec'{"id":"token","label":"Personal access token","type":"secret"}],'
+spec=$spec'"target":{"type":"terminal","program":"gh",'
+spec=$spec'"args":["auth","login","--with-token"],'
+spec=$spec'"stdin":{"field":"token"}}}'
 sh "<skill-dir>/scripts/request.sh" /terminal "$spec"
 ```
 

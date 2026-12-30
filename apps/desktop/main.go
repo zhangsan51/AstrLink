@@ -15,7 +15,6 @@ import (
 	"github.com/QuantumNous/astrlink/desktop/internal/clientconfig"
 	"github.com/QuantumNous/astrlink/desktop/internal/host"
 	"github.com/QuantumNous/astrlink/desktop/internal/shell"
-	"github.com/QuantumNous/astrlink/desktop/internal/sigstack"
 )
 
 func main() {
@@ -25,39 +24,35 @@ func main() {
 	profile := buildinfo.Current()
 	var app *shell.App
 	var startupErr error
-	err := sigstack.Run(func() error {
-		nsgo.Run(func(scope *core.Scope) {
-			router := bridge.NewRouter(bridge.WithErrorLogger(log.Printf))
-			app = shell.New(scope, profile, frontendAssets(), router)
-			app.WatchTermination(termination)
-			if profile.Development && os.Getenv("ASTRLINK_DEV_SHUTDOWN_STDIN") == "1" {
-				// A user quit can finish before the supervisor closes the pipe.
-				// Never make host shutdown wait for a blocked stdin reader.
-				go watchDevShutdown(os.Stdin, shell.Quit)
-			}
-			sigstack.Keep(shell.Context())
-			h := host.New()
-			if startupErr = registerCommands(router, h, app); startupErr != nil {
-				app.Start(nil, nil)
-				shell.Quit()
-				return
-			}
-			app.Start(func() {
-				go func() {
-					if err := shell.RegisterLinks(); err != nil {
-						log.Printf("astrlink: register import links: %v", err)
-					}
-				}()
-				h.Start()
-			}, h.Shutdown)
-		}, nsgo.InstanceKey(profile.NativeID), nsgo.LaunchFiles(nil), nsgo.LaunchData(shell.LaunchData))
-		return startupErr
-	})
+	nsgo.Run(func(scope *core.Scope) {
+		router := bridge.NewRouter(bridge.WithErrorLogger(log.Printf))
+		app = shell.New(scope, profile, frontendAssets(), router)
+		app.WatchTermination(termination)
+		if profile.Development && os.Getenv("ASTRLINK_DEV_SHUTDOWN_STDIN") == "1" {
+			// A user quit can finish before the supervisor closes the pipe.
+			// Never make host shutdown wait for a blocked stdin reader.
+			go watchDevShutdown(os.Stdin, shell.Quit)
+		}
+		h := host.New()
+		if startupErr = registerCommands(router, h, app); startupErr != nil {
+			app.Start(nil, nil)
+			shell.Quit()
+			return
+		}
+		app.Start(func() {
+			go func() {
+				if err := shell.RegisterLinks(); err != nil {
+					log.Printf("astrlink: register import links: %v", err)
+				}
+			}()
+			h.Start()
+		}, h.Shutdown)
+	}, nsgo.InstanceKey(profile.NativeID), nsgo.LaunchFiles(nil), nsgo.LaunchData(shell.LaunchData))
 	if app != nil {
 		app.Finish()
 	}
-	if err != nil {
-		log.Fatal(err)
+	if startupErr != nil {
+		log.Fatal(startupErr)
 	}
 }
 

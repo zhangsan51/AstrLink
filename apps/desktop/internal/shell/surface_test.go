@@ -236,29 +236,6 @@ func TestReloadRetiresEveryPageAndDropsQueuedTraffic(t *testing.T) {
 	}
 }
 
-func TestWebKitGTKMapsOnlyRequestedWindowsBeforeFirstNavigation(t *testing.T) {
-	m, _, _ := testAppOn(t, core.OSLinux)
-	hidden, _ := testWindow(t, m, "main")
-	requested, page := testWindow(t, m, "inspector")
-	if worker(m, hidden.IsVisible) || worker(m, requested.IsVisible) {
-		t.Fatal("unexpectedly visible at creation")
-	}
-	presented := make(chan struct{}, 1)
-	worker(m, func() bool {
-		requested.OnReadyToShow(func() { requested.Show(); presented <- struct{}{} })
-		return true
-	})
-	m.WaitUntil(time.Second, func() bool { return len(presented) == 1 })
-	<-presented
-	if worker(m, hidden.IsVisible) || !worker(m, requested.IsVisible) {
-		t.Fatal("incorrect Linux mount order")
-	}
-	page.PostMessage("id:desktop-page", readyMessage)
-	if requested.page == nil || !requested.page.ready {
-		t.Fatal("handshake missed after mapping")
-	}
-}
-
 func htmlClose(t *testing.T, m *nsgotest.App, s *Surface) {
 	t.Helper()
 	ctx := bridge.ContextWithCaller(t.Context(), s.page.caller)
@@ -694,26 +671,22 @@ func TestQueuedFailureCannotConsumeNewForegroundRequest(t *testing.T) {
 	}
 }
 
-func TestFatalWebViewErrorAfterDeadlineOrLinuxMapping(t *testing.T) {
-	for name, platform := range map[string]core.OS{"deadline": core.OSWindows, "mapped": core.OSLinux} {
-		t.Run(name, func(t *testing.T) {
-			m, a, _ := testAppOn(t, platform)
-			s, page := testWindow(t, m, "main")
-			worker(m, func() bool { s.OnReadyToShow(s.Show); return true })
-			if platform == core.OSWindows {
-				m.Advance(10 * time.Second)
-			}
-			m.WaitUntil(time.Second, s.window.Visible)
-			if !s.shown || !s.foreground || s.ready != nil || s.stopDeadline != nil || s.fatalInit {
-				t.Fatal("expected the foreground window to have finished presentation")
-			}
-			reportUnavailable(m, s, page, errors.New("controller unavailable"))
-			m.WaitUntil(time.Second, func() bool { return m.Quits == 1 })
-			if len(m.Notifications) != 1 || a.ctx.Err() == nil {
-				t.Fatal("late failure did not notify and shut down")
-			}
-		})
-	}
+func TestFatalWebViewErrorAfterDeadline(t *testing.T) {
+	t.Run("deadline", func(t *testing.T) {
+		m, a, _ := testAppOn(t, core.OSWindows)
+		s, page := testWindow(t, m, "main")
+		worker(m, func() bool { s.OnReadyToShow(s.Show); return true })
+		m.Advance(10 * time.Second)
+		m.WaitUntil(time.Second, s.window.Visible)
+		if !s.shown || !s.foreground || s.ready != nil || s.stopDeadline != nil || s.fatalInit {
+			t.Fatal("expected the foreground window to have finished presentation")
+		}
+		reportUnavailable(m, s, page, errors.New("controller unavailable"))
+		m.WaitUntil(time.Second, func() bool { return m.Quits == 1 })
+		if len(m.Notifications) != 1 || a.ctx.Err() == nil {
+			t.Fatal("late failure did not notify and shut down")
+		}
+	})
 }
 
 func TestWebViewFailureDoesNotQuitForSecondaryOrRecoverableErrors(t *testing.T) {

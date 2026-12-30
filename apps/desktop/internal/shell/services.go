@@ -51,7 +51,7 @@ func Resources() (string, error) {
 	if runtime.GOOS == "darwin" && filepath.Base(dir) == "MacOS" {
 		return filepath.Join(filepath.Dir(dir), "Resources"), nil
 	}
-	// NSGo packages resources beside the executable on Windows and Linux.
+	// NSGo packages resources beside the executable on Windows.
 	for _, root := range []string{dir, filepath.Join(dir, "resources")} {
 		if info, err := os.Stat(filepath.Join(root, "bin")); err == nil && info.IsDir() {
 			return root, nil

@@ -34,7 +34,6 @@ export const targets = {
   "darwin-arm64": "macos_arm64",
   "darwin-amd64": "macos_x64",
   "windows-amd64": "windows_x64",
-  "linux-amd64": "linux_x64",
 };
 export function nativePlatform(os = process.platform, arch = process.arch) {
   const platform =
@@ -70,11 +69,6 @@ export function normalize(work, dir, platform, profile) {
   );
   if (bundles.length !== 1) throw new Error("Missing or ambiguous NSGo output");
   const built = path.join(out, bundles[0].name);
-  if (platform.startsWith("linux-"))
-    renameSync(
-      path.join(built, profile.productName),
-      path.join(built, "astrlink"),
-    );
   if (!existsSync(executable(built, platform, profile.productName)))
     throw new Error("Missing desktop executable");
   mkdirSync(path.dirname(dir), { recursive: true });
@@ -151,7 +145,6 @@ export function testDesktop(
     // Keep tests that display windows out of this run. Native checks use
     // hidden windows or stub out the platform's ordering and activation.
     const tests = [
-      "TestShowInactiveNeedsGTKConfirmation",
       "TestWebViewConfiguresLoadsAndReports",
       "TestTrayClickReportsCurrentBoundsWithoutChangingCallbacks",
       "TestWindowClosingCancels",
@@ -172,12 +165,6 @@ export function testDesktop(
       tests.push(
         "TestOrderFrontKeepsTheDockAnimation",
         "TestNonactivatingWindowPanel",
-      );
-    } else if (platform.startsWith("linux-")) {
-      modules.push("./internal/platform/linux");
-      tests.push(
-        "TestShowInactiveRefusesWithoutX11",
-        "TestLoginProgramPrefersLauncherOutsideImage",
       );
     } else if (platform.startsWith("windows-")) {
       modules.push("./internal/platform/windows");
@@ -251,9 +238,6 @@ async function build(options) {
     if (platform.startsWith("darwin-")) {
       const { packageMacOS } = await import("./package-macos.mjs");
       packageMacOS(options);
-    } else if (platform.startsWith("linux-")) {
-      const { packageLinux } = await import("./package-linux.mjs");
-      packageLinux({ ...options, source });
     } else if (installers) {
       const { packageWindows } = await import("./package-windows.mjs");
       await packageWindows(options);
@@ -456,9 +440,7 @@ export function devBuilder(
 
 export function launch(options, args = [], start = spawn) {
   const { dir, platform, profile } = options;
-  const binary = platform.startsWith("linux-")
-    ? path.join(dir, "astrlink-launch")
-    : executable(dir, platform, profile.productName);
+  const binary = executable(dir, platform, profile.productName);
   return start(
     binary,
     args,

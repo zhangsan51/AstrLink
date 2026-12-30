@@ -15,9 +15,9 @@
 **A local privacy gateway for AI agents: sensitive content is detected and
 redacted locally before it reaches any model provider.**
 
-AstrLink is an open-source desktop app for macOS, Windows, and Linux. Before a
-request goes upstream, it can detect secrets, email addresses, phone numbers,
-and other sensitive content locally, then warn, block, or redact it according to
+AstrLink is an open-source desktop app for macOS and Windows. Before a request
+goes upstream, it can detect secrets, email addresses, phone numbers, and other
+sensitive content locally, then warn, block, or redact it according to
 configured policies. Redacted values can be restored locally in the response, so
 agents keep working. It also unifies existing subscriptions and APIs, with model
 routing and request records.
@@ -99,7 +99,6 @@ to GitHub. These are development builds and may not be signed or notarized.
 | -------- | ---------------------------------------------------------------------------- |
 | macOS    | Apple Silicon / Intel, macOS 13.4 or later                                   |
 | Windows  | x64 `.exe` installer; WebView2 may need to be downloaded during installation |
-| Linux    | x64 `.deb`, Debian 12 or a compatible newer distribution                     |
 
 Local privacy models are downloaded or imported separately. Model weights are
 not included in the app package.

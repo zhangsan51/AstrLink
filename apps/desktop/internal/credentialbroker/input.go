@@ -76,7 +76,7 @@ func (b *Broker) serveInput(w http.ResponseWriter, r *http.Request, reject func(
 	}
 	defer b.endRequest()
 	var rt agentinput.Runtime
-	platform := map[string]string{"darwin": "macOS", "windows": "Windows", "linux": "Linux"}[runtime.GOOS]
+	platform := map[string]string{"darwin": "macOS", "windows": "Windows"}[runtime.GOOS]
 	if len(r.Header.Values(wslHeader)) > 0 || len(r.Header.Values(wslPeerHeader)) > 0 {
 		var ok bool
 		ctx, ok = b.wslContext(ctx, r)

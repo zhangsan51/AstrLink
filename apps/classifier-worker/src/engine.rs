@@ -5,9 +5,9 @@ use std::{
     path::Path,
     sync::{Mutex, OnceLock, PoisonError},
 };
-// PathBuf only backs the Linux/macOS runtime discovery and the tests; an
+// PathBuf only backs the macOS runtime discovery and the tests; an
 // unconditional import is flagged as unused on Windows.
-#[cfg(any(target_os = "linux", target_os = "macos", test))]
+#[cfg(any(target_os = "macos", test))]
 use std::path::PathBuf;
 
 use ort::{
@@ -33,8 +33,6 @@ use crate::{
 const INTRA_OP_THREADS: usize = 2;
 const INTER_OP_THREADS: usize = 1;
 const CI_SYNTHETIC_MODELS_ONLY_ENV: &str = "ASTRLINK_CI_SYNTHETIC_MODELS_ONLY";
-#[cfg(target_os = "linux")]
-const LINUX_ONNX_RUNTIME_PATH_ENV: &str = "ASTRLINK_ONNX_RUNTIME_PATH";
 
 pub struct Classification {
     pub category: String,
@@ -340,56 +338,18 @@ fn initialize_onnx_runtime()
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "onnx_runtime_not_installed"))?;
         ort::init_from(runtime)?
     };
-    #[cfg(target_os = "linux")]
-    let builder = {
-        const RUNTIME_NAME: &str = "libonnxruntime.so.1.23.2";
-        let executable = env::current_exe()?;
-        let configured = env::var_os(LINUX_ONNX_RUNTIME_PATH_ENV);
-        let runtime =
-            resolve_linux_runtime_library(&executable, configured.as_deref(), RUNTIME_NAME)?;
-        ort::init_from(runtime)?
-    };
     #[cfg(target_os = "windows")]
     let builder = ort::init();
     let environment = builder.with_name("astrlink-classifier-worker").build()?;
     Ok(ENVIRONMENT.get_or_init(|| environment))
 }
 
-#[cfg(target_os = "linux")]
-fn resolve_linux_runtime_library(
-    executable: &Path,
-    configured: Option<&OsStr>,
-    runtime_name: &str,
-) -> io::Result<PathBuf> {
-    if let Some(configured) = configured {
-        let configured = PathBuf::from(configured);
-        if !configured.is_absolute() {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "onnx_runtime_path_not_absolute",
-            ));
-        }
-        if !configured.is_file() {
-            return Err(io::Error::new(
-                io::ErrorKind::NotFound,
-                "onnx_runtime_not_installed",
-            ));
-        }
-        return Ok(configured);
-    }
-    runtime_library_candidates(executable, runtime_name)
-        .into_iter()
-        .find(|candidate| candidate.is_file())
-        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "onnx_runtime_not_installed"))
-}
-
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(target_os = "macos")]
 fn runtime_library_candidates(executable: &Path, runtime_name: &str) -> Vec<PathBuf> {
     let Some(executable_directory) = executable.parent() else {
         return Vec::new();
     };
     let mut candidates = vec![executable_directory.join(runtime_name)];
-    #[cfg(target_os = "macos")]
     if let Some(contents_directory) = executable_directory.parent() {
         candidates.push(contents_directory.join("Frameworks").join(runtime_name));
     }
@@ -414,7 +374,7 @@ fn runtime_library_candidates(executable: &Path, runtime_name: &str) -> Vec<Path
 /// build-directory layout, from `target/debug/build/<package>/<hash>/out`.
 /// Either way the runtime staged for tests sits in `target/debug/deps`, and a
 /// release build leaves its copy in `target/release`.
-#[cfg(all(test, any(target_os = "linux", target_os = "macos")))]
+#[cfg(all(test, target_os = "macos"))]
 fn test_runtime_library_candidates(
     executable_directory: &Path,
     runtime_name: &str,
@@ -534,7 +494,7 @@ mod tests {
         assert!(environments.contains(&environment.ptr().addr()));
     }
 
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(target_os = "macos")]
     #[test]
     fn test_runtime_lookup_covers_both_cargo_build_layouts() {
         let target = Path::new("/workspace/apps/classifier-worker/target");
@@ -553,7 +513,6 @@ mod tests {
             let executable =
                 executable_directory.join("astrlink_classifier_worker-0123456789abcdef");
             let mut expected = vec![executable_directory.join(name)];
-            #[cfg(target_os = "macos")]
             expected.push(
                 executable_directory
                     .parent()

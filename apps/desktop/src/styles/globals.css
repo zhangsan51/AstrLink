@@ -1015,10 +1015,6 @@
   --window-chrome-height: 32px;
 }
 
-:root[data-desktop-platform="linux"] {
-  --window-chrome-height: 46px;
-}
-
 :root[data-window-fullscreen="true"] {
   --window-chrome-height: 0px;
 }
@@ -1040,11 +1036,11 @@
   }
 }
 
-/* Windows, and Linux with the GTK buttons on the right, draw every control at
-   the end of the title bar, so the card starts under the bar and the controls
-   stay on the window ground. The page header starts 8px into the card, and
-   the 32px brand sits level with the header's title (1px card border, 8px
-   workspace padding, 8px header padding, and half of its 20px line). */
+/* Windows draws every control at the end of the title bar, so the card starts
+   under the bar and the controls stay on the window ground. The page header
+   starts 8px into the card, and the 32px brand sits level with the header's
+   title (1px card border, 8px workspace padding, 8px header padding, and half
+   of its 20px line). */
 :root[data-window-controls="end"]:not([data-window-fullscreen="true"]) {
   --sidebar-top: calc(var(--window-chrome-height) + 11px);
   --workspace-card-top: var(--window-chrome-height);

@@ -37,7 +37,6 @@ type Notice struct {
 	Tone                                Tone
 }
 
-type ACPPending struct{ TurnCount, ConfigCount int }
 type PendingCredential struct {
 	ID, Agent, Host, Kind, Scheme string
 	ExpiresAt                     *time.Time
@@ -111,7 +110,6 @@ type Model struct {
 	ErrorText                             string
 	Notices                               []Notice
 	PendingCredential                     *PendingCredential
-	ACPPending                            ACPPending
 	RawGrants                             []RawGrant
 	RawGrantsError                        string
 	ShowUsage                             bool
@@ -130,7 +128,7 @@ type Actions struct {
 	OpenMain, OpenSettings, ToggleQuotaPanel, Close, Quit                     func()
 	CopyURL, Refresh                                                          func()
 	StartCore, StopCore, RestartCore                                          func()
-	OpenFailures, OpenPrivacy, OpenRawAccess, OpenACPActivity, OpenACPChanges func()
+	OpenFailures, OpenPrivacy, OpenRawAccess                                  func()
 	OpenCredentialApproval, DenyCredentialApproval                            func()
 	RevokeRawGrant                                                            func(grantID string)
 }

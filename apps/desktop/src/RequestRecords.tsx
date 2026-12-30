@@ -1,4 +1,3 @@
-import { ACPCallLink } from "./ACPRelayActivity";
 import { useWorkspaceSnapshot } from "./workspace-snapshots";
 import { SessionChannelBindings } from "./SessionChannelBindings";
 import { SessionMemory } from "./SessionMemory";
@@ -3173,15 +3172,6 @@ const SessionRow = memo(function SessionRow({
             {title}
           </strong>
           <BranchBadge session={session} />
-          {session.acp_call_id && (
-            <Badge
-              variant="secondary"
-              className="shrink-0"
-              data-slot="acp-marker"
-            >
-              {t("acpRelay.title")}
-            </Badge>
-          )}
           {session.privacy_warned ? (
             <StatusBadge
               className="shrink-0"
@@ -3359,15 +3349,6 @@ const SessionLane = memo(function SessionLane({
                 {title}
               </strong>
               <BranchBadge session={session} />
-              {session.acp_call_id && (
-                <Badge
-                  variant="secondary"
-                  className="shrink-0"
-                  data-slot="acp-marker"
-                >
-                  {t("acpRelay.title")}
-                </Badge>
-              )}
               {session.privacy_warned ? (
                 <StatusBadge
                   className="shrink-0"
@@ -3562,11 +3543,6 @@ const SubagentLane = memo(function SubagentLane({
               className="min-w-0 truncate text-sm"
               title={session.title || title}
             >
-              {session.acp_call_id && (
-                <Badge variant="secondary" className="mr-1">
-                  {t("acpRelay.title")}
-                </Badge>
-              )}
               {title}
             </span>
             <span className="hidden text-xs text-muted-foreground @[720px]/request-list:flex">
@@ -4199,8 +4175,6 @@ function RecordDetail({
 
   const clientHost = session.client_host ?? record.client_host;
   const sourceId = session.branch_from_session_id;
-  // A session may include both delegated and ordinary requests.
-  const acpCall = record.acp_call_id;
 
   return (
     <section
@@ -4238,7 +4212,6 @@ function RecordDetail({
               ) : null}
             </StatusBadge>
             {clientHost ? <ClientHostPill clientHost={clientHost} /> : null}
-            {acpCall && <ACPCallLink id={acpCall} />}
             {sourceId && (
               <Button
                 className="text-muted-foreground"

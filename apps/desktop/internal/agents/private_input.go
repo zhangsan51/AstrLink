@@ -94,7 +94,7 @@ func migratePrivateInput(home Home, id AgentToolID) error {
 		if !ok || !m.isOurs(oldInputBundle) || !canRefreshInput(m, dirs[0]) {
 			return errChanged
 		}
-		if err = writeSkillFiles(home, stage, privateInputBundle, &m, cliCommand(home), "", nil); err != nil {
+		if err = writeSkillFiles(home, stage, privateInputBundle, &m, cliCommand(home), nil); err != nil {
 			return err
 		}
 		if _, err = os.Lstat(dest); !errors.Is(err, fs.ErrNotExist) {

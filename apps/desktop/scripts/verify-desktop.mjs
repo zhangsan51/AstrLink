@@ -12,10 +12,8 @@ export function executable(dir, platform, name) {
   );
 }
 
-export function verifyBuildSettings(settings, platform, profile) {
+export function verifyBuildSettings(settings, profile) {
   const values = new Map(settings.map(({ Key, Value }) => [Key, Value]));
-  if (platform.startsWith("linux-") && values.get("CGO_ENABLED") !== "0")
-    throw new Error("Portable Linux builds require CGO_ENABLED=0");
   const tags = values.get("-tags") ?? "";
   if (profile.embeddedAssets !== tags.split(",").includes("astrlink_assets"))
     throw new Error("Incorrect asset build tags");
@@ -52,7 +50,7 @@ export function verifyDesktop({
   const nsgo = build.Deps.find((dep) => dep.Path === moduleName);
   if (nsgo?.Version !== version || nsgo.Replace?.Path !== source)
     throw new Error("Expected a desktop linked against the staged NSGo module");
-  verifyBuildSettings(build.Settings, platform, profile);
+  verifyBuildSettings(build.Settings, profile);
   const pinned = new Map(
     goJSON("mod", "edit", "-json").Require.map((dep) => [
       dep.Path,
@@ -65,7 +63,7 @@ export function verifyDesktop({
         "Unexpected desktop dependency: " + dep.Path + "@" + dep.Version,
       );
   for (const name of readdirSync(resources))
-    if (/^(linux|windows|darwin)-(arm64|amd64)$/.test(name))
+    if (/^(windows|darwin)-(arm64|amd64)$/.test(name))
       throw new Error("Unmerged resource tree: " + name);
   if (mac) {
     const app = path.resolve(resources, "../..");
@@ -83,7 +81,7 @@ export function verifyDesktop({
   )
     throw new Error("Executable missing from ownership list");
   if (installers) {
-    const extension = mac ? ".dmg" : win ? "-amd64.exe" : ".deb";
+    const extension = mac ? ".dmg" : "-amd64.exe";
     if (!readdirSync(dir).some((name) => name.endsWith(extension)))
       throw new Error("Missing " + extension);
   }

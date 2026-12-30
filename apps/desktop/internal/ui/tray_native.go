@@ -51,7 +51,6 @@ func (t *trayController) projection() trayProjection {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	s.digest, s.digestAt, s.refreshing = t.digest, t.digestAt, t.refreshing
-	s.pending = traypanel.ACPPending{TurnCount: t.acpTurns, ConfigCount: t.acpConfigs}
 	if t.credentialPending != nil {
 		cp := *t.credentialPending
 		cp.ExpiresAt = cloneTime(cp.ExpiresAt)
@@ -77,19 +76,6 @@ func (t *trayController) pushNative() {
 	if s != nil {
 		seq := s.sequence.Add(1)
 		s.submit(seq, t.projection().model())
-	}
-}
-
-func (t *trayController) setACPPending(turns, configs int) {
-	if t.view().Phase != core.PhaseReady {
-		turns, configs = 0, 0
-	}
-	t.mu.Lock()
-	changed := turns != t.acpTurns || configs != t.acpConfigs
-	t.acpTurns, t.acpConfigs = turns, configs
-	t.mu.Unlock()
-	if changed {
-		t.pushNative()
 	}
 }
 
@@ -123,14 +109,13 @@ func fitTrayModel(cx *nscore.Scope, tray *shell.Tray, source *traypanel.Model) *
 	if work.Height > 0 {
 		m.MaxHeight = min(m.MaxHeight, max(1, float64(work.Height)-16-popoverGap))
 	}
-	m.UseMaterial = cx.Env().OS() != nscore.OSLinux && cx.Env().WindowMaterial() != desktop.WindowMaterialNone
+	m.UseMaterial = cx.Env().WindowMaterial() != desktop.WindowMaterialNone
 	return &m
 }
 
 func (t *trayController) buildPopover(tray *shell.Tray) *shell.Surface {
 	s := &trayNativeSession{}
 	initial := t.projection().model()
-	// The shell enforces WindowMaterialNone on Linux.
 	w := shell.NewNativePanel(PopoverLabel, shell.NativePanelOptions{
 		Tray: tray, Gap: popoverGap, Width: 1080, Height: 2880,
 		FitContent: true, HideOnBlur: true, Material: desktop.WindowMaterialPopover,
@@ -226,8 +211,6 @@ func (t *trayController) nativeActions(s *trayNativeSession, enqueue func(func()
 			_ = t.perform(TrayAction{Kind: TrayNavigate, Page: t.privacyNavigationPage()})
 		}),
 		OpenRawAccess:          action(TrayAction{Kind: TrayRawAccess}),
-		OpenACPActivity:        navigate(acpActivityPage),
-		OpenACPChanges:         navigate("acpChanges"),
 		OpenCredentialApproval: worker(func() { t.hide(); t.a.FocusCredentialApproval() }),
 		DenyCredentialApproval: worker(func() { t.hide(); t.a.denyCurrentCredentialApproval() }),
 		RevokeRawGrant:         func(id string) { worker(func() { t.revokeGrant(id) })() },

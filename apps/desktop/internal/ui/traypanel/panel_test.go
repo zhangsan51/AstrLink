@@ -37,7 +37,7 @@ func start(t *testing.T, m *Model) *fixture {
 	record := func(name string) func() { return func() { f.log = append(f.log, name) } }
 	actions := Actions{OpenMain: record("open"), OpenSettings: record("settings"), Close: record("close"), Quit: record("quit"), Refresh: record("refresh"), CopyURL: record("copy"),
 		StartCore: record("start"), RestartCore: record("restart"), StopCore: record("stop"), OpenFailures: record("failures"), OpenPrivacy: record("privacy"),
-		OpenACPActivity: record("activity"), OpenACPChanges: record("changes"), OpenRawAccess: record("raw"),
+		OpenRawAccess: record("raw"),
 		OpenCredentialApproval: record("cred_open"), DenyCredentialApproval: record("cred_deny"),
 		RevokeRawGrant: func(id string) { record("revoke:" + id)() }}
 	f.App = nsgotest.Start(t, func(cx *core.Scope) core.Node {
@@ -159,10 +159,9 @@ func TestPhases(t *testing.T) {
 					p := nativeui.Theme(dark)
 					key, dot := "tray.status."+string(phase), p.MutedForeground
 					switch phase {
-					case PhaseReady:
-						dot = p.Positive
-						m.ACPPending = ACPPending{1, 2}
-						m.ShowPlans = true
+				case PhaseReady:
+					dot = p.Positive
+					m.ShowPlans = true
 						m.Plans = plans(2)
 					case PhaseStarting, PhaseStopping:
 						dot = p.Warning
@@ -203,7 +202,7 @@ func checkLabels(t *testing.T, v *nsgotest.View) {
 		if strings.Contains(text, "{{") {
 			t.Fatalf("unresolved %q", text)
 		}
-		for _, prefix := range []string{"tray.", "common.", "rawAccess.", "acpRelay.", "privacyStats.", "usage."} {
+		for _, prefix := range []string{"tray.", "common.", "rawAccess.", "privacyStats.", "usage."} {
 			if strings.Contains(text, prefix) {
 				t.Fatalf("missing key in %q", text)
 			}
@@ -387,7 +386,7 @@ func TestPlans(t *testing.T) {
 	}
 }
 
-func TestGrantsAndACP(t *testing.T) {
+func TestGrants(t *testing.T) {
 	expiry := fixed.Add(2 * time.Second)
 	m := Model{Locale: prefs.LocaleEn, Phase: PhaseReady, RawGrants: []RawGrant{{ID: "secret", ScopeLabel: "All requests", ExpiresAt: &expiry}, {ID: "other", ClientName: "Agent", ScopeLabel: "This request", Revoking: true}},
 		Notices: []Notice{{ID: "pending", Text: "Pending", ActionTarget: "raw_access", Tone: ToneWarning}, {ID: "password", Text: "Setup", ActionTarget: "open", Tone: ToneWarning}, {ID: "observer", Text: "Observed", Tone: TonePrimary}}}
@@ -411,28 +410,10 @@ func TestGrantsAndACP(t *testing.T) {
 	}
 	m.RawGrants = nil
 	m.RawGrantsError = "Unable to revoke"
-	for _, pending := range []ACPPending{{1, 0}, {0, 1}, {2, 1}, {0, 0}} {
-		m.ACPPending = pending
-		f.set(m)
-		if f.Exists("id:tray.grants") ||
-			!f.Exists("id:tray.grants.error") ||
-			f.Exists("id:tray.acp.activity") != (pending.TurnCount > 0) ||
-			f.Exists("id:tray.acp.changes") != (pending.ConfigCount > 0) {
-			t.Fatal(f.Dump())
-		}
-		if pending.TurnCount > 0 {
-			f.Press("id:tray.acp.activity")
-		}
-		if pending.ConfigCount > 0 {
-			f.Press("id:tray.acp.changes")
-		}
-	}
-	f.check(t, "activity", "changes", "activity", "changes")
 	m.Phase = PhaseStopped
-	m.ACPPending = ACPPending{1, 1}
 	f.set(m)
-	if f.Exists("id:tray.acp.activity") || f.Exists("id:tray.acp.changes") {
-		t.Fatal("stale ACP pending")
+	if f.Exists("id:tray.grants") || !f.Exists("id:tray.grants.error") {
+		t.Fatal(f.Dump())
 	}
 }
 
@@ -543,11 +524,10 @@ func TestRefreshPreservesKeyboardFocus(t *testing.T) {
 		m := ready()
 		expiry := fixed.Add(time.Minute)
 		m.RawGrants = []RawGrant{{ID: "secret", ClientName: "Agent", ExpiresAt: &expiry}}
-		m.ACPPending.TurnCount = 1
 		m.Notices = []Notice{{ID: "pending", Text: "Pending", ActionTarget: "raw_access"}}
 		return m
 	}
-	for _, id := range []string{"grant.0.revoke", "acp.activity", "usage.failures", "raw.open", "privacy.open", "refresh", "open", "settings", "copy", "quit"} {
+	for _, id := range []string{"grant.0.revoke", "usage.failures", "raw.open", "privacy.open", "refresh", "open", "settings", "copy", "quit"} {
 		t.Run(id, func(t *testing.T) {
 			m := snapshot()
 			f := start(t, &m)
@@ -626,12 +606,6 @@ func TestRefreshPreservesKeyboardFocus(t *testing.T) {
 				t.Fatal("stale raw access action label")
 			}
 
-			next.ACPPending = ACPPending{TurnCount: 3, ConfigCount: 2}
-			f.set(next)
-			check("ACP turns and changes increased")
-			f.Find("id:tray.acp.changes")
-			f.Find("text:ACP Link · 3 need approval")
-			f.Find("text:ACP Link · 2 need approval")
 			next.RawGrants = append(next.RawGrants, RawGrant{ID: "other", ClientName: "Agent 2"})
 			f.set(next)
 			check("other data changed")

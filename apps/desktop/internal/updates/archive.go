@@ -45,17 +45,8 @@ func Arch() string {
 
 // InstallSupported reports whether the app can replace itself where it is
 // installed: an app bundle on macOS, a directory the user can write to
-// elsewhere. An AppImage replaces its file, in a directory the user can
-// write to. The Debian package installs the new package through apt, when
-// pkexec can ask the user to authorize it; other packages a package
-// manager installed cannot.
+// elsewhere.
 func InstallSupported() bool {
-	if debInstalled() {
-		return debInstallSupported()
-	}
-	if file, ok := appImageFile(); ok {
-		return writable(filepath.Dir(file))
-	}
 	exe, err := os.Executable()
 	if err != nil {
 		return false
@@ -69,9 +60,6 @@ func InstallSupported() bool {
 		if !strings.HasSuffix(target, ".app") {
 			return false
 		}
-	}
-	if os.Getenv("APPIMAGE") != "" {
-		return false
 	}
 	return writable(filepath.Dir(target))
 }

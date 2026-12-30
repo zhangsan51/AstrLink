@@ -25,7 +25,6 @@ const (
   <true/>
   </dict>
 </plist>`
-	legacyDesktop = "[Desktop Entry]\nType=Application\nVersion=1.0\nName=AstrLink\nComment=AstrLinkstartup script\nExec=/usr/bin/astrlink --autostart\nStartupNotify=false\nTerminal=false"
 )
 
 func write(t *testing.T, path, data string) {
@@ -59,39 +58,19 @@ func TestTheShellsLaunchAgentIsRemoved(t *testing.T) {
 	}
 }
 
-func TestTheShellsAutostartEntryIsRemovedFromTheHomeConfig(t *testing.T) {
-	home := t.TempDir()
-	entry := filepath.Join(home, ".config", "autostart", "AstrLink Dev.desktop")
-	other := filepath.Join(home, ".config", "autostart", "AstrLink.desktop")
-	write(t, entry, legacyDesktop)
-	write(t, other, legacyDesktop)
-	removed, err := legacyAutostart{goos: "linux", home: home, name: "AstrLink Dev"}.Remove()
-	if err != nil || !slices.Equal(removed, []string{entry}) {
-		t.Fatalf("removed %v, %v", removed, err)
-	}
-	// The other instance's entry is its own to remove.
-	if exists(entry) || !exists(other) {
-		t.Fatal("the wrong instance's entry was removed")
-	}
-}
-
 func TestAnEntryThatIsNotTheShellsStays(t *testing.T) {
 	home := t.TempDir()
-	entry := filepath.Join(home, ".config", "autostart", "AstrLink.desktop")
-	write(t, entry, "[Desktop Entry]\nName=AstrLink\nExec=/opt/astrlink/run.sh --minimized\n")
 	agent := filepath.Join(home, "Library", "LaunchAgents", "AstrLink.plist")
 	write(t, agent, "<plist><string>/Applications/AstrLink.app</string></plist>")
-	for _, goos := range []string{"linux", "darwin"} {
-		removed, err := legacyAutostart{goos: goos, home: home, name: "AstrLink"}.Remove()
-		if err != nil || len(removed) != 0 {
-			t.Fatalf("%s: removed %v, %v", goos, removed, err)
-		}
+	removed, err := legacyAutostart{goos: "darwin", home: home, name: "AstrLink"}.Remove()
+	if err != nil || len(removed) != 0 {
+		t.Fatalf("darwin: removed %v, %v", removed, err)
 	}
-	if !exists(entry) || !exists(agent) {
+	if !exists(agent) {
 		t.Fatal("an entry the operator made was removed")
 	}
 	// Nothing to find is no error.
-	if removed, err := (legacyAutostart{goos: "linux", home: t.TempDir(), name: "AstrLink"}).Remove(); err != nil || removed != nil {
+	if removed, err := (legacyAutostart{goos: "darwin", home: t.TempDir(), name: "AstrLink"}).Remove(); err != nil || removed != nil {
 		t.Fatalf("empty home: %v, %v", removed, err)
 	}
 }
@@ -164,14 +143,6 @@ func TestMyGoLoginEntryIsRemovedWhenAutostartDisabled(t *testing.T) {
 	write(t, darwinEntry, nsgoPlist)
 	if removed, err := (legacyAutostart{goos: "darwin", home: home, name: "AstrLink", identifier: "com.astrlink.desktop", removeMyGo: true}).Remove(); err != nil || len(removed) != 0 || !exists(darwinEntry) {
 		t.Fatalf("darwin nsgo preserved: removed %v, %v, exists=%v", removed, err, exists(darwinEntry))
-	}
-
-	// Linux honors XDG_CONFIG_HOME and removes only --mygo-opened-at-login.
-	xdg := filepath.Join(home, "xdg")
-	linuxEntry := filepath.Join(xdg, "autostart", "com.astrlink.desktop.desktop")
-	write(t, linuxEntry, "[Desktop Entry]\nType=Application\nName=AstrLink\nExec=\"/opt/astrlink/astrlink\" --mygo-opened-at-login\n")
-	if removed, err := (legacyAutostart{goos: "linux", home: home, name: "AstrLink", identifier: "com.astrlink.desktop", xdgConfig: xdg, removeMyGo: true}).Remove(); err != nil || !slices.Equal(removed, []string{linuxEntry}) || exists(linuxEntry) {
-		t.Fatalf("linux remove: removed %v, %v", removed, err)
 	}
 
 	// Windows removes stale Run entry for --mygo-opened-at-login, never NSGo's.

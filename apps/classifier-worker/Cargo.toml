@@ -21,13 +21,6 @@ ort = { version = "=2.0.0-rc.15", default-features = false, features = [
   "std",
 ] }
 
-[target.'cfg(target_os = "linux")'.dependencies]
-libc = "=0.2.189"
-ort = { version = "=2.0.0-rc.15", default-features = false, features = [
-  "load-dynamic",
-  "std",
-] }
-
 [target.'cfg(target_os = "windows")'.dependencies]
 ort = { version = "=2.0.0-rc.15", default-features = false, features = [
   "copy-dylibs",

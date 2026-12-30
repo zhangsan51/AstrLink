@@ -198,7 +198,7 @@ func runAudit(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 		password, buffer = passwords[0], lineBuffer
 	}
 	defer clear(buffer)
-	// Read-only, so it is safe beside a serving Core (docker exec).
+	// Read-only, so it is safe beside a serving Core.
 	store, err := openOfflineStore(ctx, options, stderr, sqlite.WithReadOnly())
 	if err != nil {
 		return err
@@ -359,7 +359,7 @@ func refuseRunningCore(dataDir string) error {
 		return nil
 	}
 	_ = connection.Close()
-	return errors.New("AstrLink Core is running on this data directory; stop it first (for Docker, run the command in a stopped container's volume)")
+	return errors.New("AstrLink Core is running on this data directory; stop it first")
 }
 
 // readPasswordLines reads count passwords, one per line, into one buffer the

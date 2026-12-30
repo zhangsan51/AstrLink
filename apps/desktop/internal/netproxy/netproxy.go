@@ -16,9 +16,8 @@
 //     system's.
 //  3. Otherwise the system's settings for the URL do: WinHTTP's reading
 //     of the user's settings on Windows, with automatic detection and PAC
-//     files; CFNetwork's on macOS, with PAC files; GIO's default proxy
-//     resolver on Linux, which reads GNOME's settings, or KDE's and PAC
-//     files through libproxy. Where none answers, requests go direct.
+//     files; CFNetwork's on macOS, with PAC files. Where no platform reader
+//     answers, requests go direct.
 //
 // The system's answer for a scheme and host is kept for 5 seconds, so a
 // change of the settings applies to the requests that follow without

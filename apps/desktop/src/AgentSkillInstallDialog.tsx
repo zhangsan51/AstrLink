@@ -315,9 +315,7 @@ export function AgentSkillInstallDialog({
                 </strong>
               )}
               {updating
-                ? skill === "acp-delegate"
-                  ? t("agentDebug.updates.delegateBody")
-                  : t("agentDebug.updates.updateBody")
+                ? t("agentDebug.updates.updateBody")
                 : skill === "astrlink-private-input"
                   ? t("broker.installBody")
                   : t(`agentDebug.skills.${skill}.scope`)}

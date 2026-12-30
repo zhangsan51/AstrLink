@@ -140,9 +140,9 @@ func (n *notices) load(path string) map[string]bool {
 
 // hiddenNotification says the main window went to the tray (the menu bar
 // on macOS). It makes no sound, since nothing waits on the operator. On
-// Windows and Linux it shows the colour mark: a Windows balloon without an
-// image of its own shows the tray icon, grey while the gateway is not
-// running, and blurred from 32 pixels.
+// Windows it shows the colour mark: a Windows balloon without an image of its
+// own shows the tray icon, grey while the gateway is not running, and blurred
+// from 32 pixels.
 func hiddenNotification(locale prefs.Locale) shell.NotificationOptions {
 	titleKey, bodyKey := "host.tray.hiddenTitle", "host.tray.hiddenBody"
 	if mac {

@@ -7,7 +7,7 @@ import (
 	"net/url"
 )
 
-// Linux has no universal desktop proxy store. Use the standard process proxy
+// Platforms without a desktop proxy store use the standard process proxy
 // environment, including ALL_PROXY for SOCKS. This also supports headless use.
 func resolveSystemProxy(target *url.URL) (*url.URL, error) {
 	return fromSettings(environmentSettings())(&http.Request{URL: target})

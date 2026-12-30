@@ -84,36 +84,6 @@ func TestHTMLCloseToTrayKeepsUnsavedEditsThroughReclaim(t *testing.T) {
 	}
 }
 
-func TestInspectorFocusAllowsMainWindowNotifications(t *testing.T) {
-	m, a, run := windowModel(t, core.Environment{OS: core.OSWindows, Idiom: core.IdiomDesktop})
-	a.h.OnMainWindowOpened(func(w *shell.Surface) { w.Show() })
-	p := acpPermission{turn: "t1", id: "ask", title: "Run tests"}
-	run(func() {
-		a.h.OpenMainWindow()
-		a.announceACPPermission(t.Context(), p)
-	})
-	if len(m.Notifications) != 0 {
-		t.Fatal("focused main window received an unnecessary notification")
-	}
-	page := m.Surface("index:0")
-	page.PostMessage("id:desktop-page", `{"v":1,"kind":"ready","document":"main"}`)
-	main := a.h.MainWindow()
-	ctx := bridge.ContextWithCaller(t.Context(), bridge.Caller{WindowID: main.ID, Epoch: 1, Label: main.Label})
-	run(func() {
-		inspector := shell.NewWindow("trajectory-inspector-1", shell.WindowOptions{Title: "inspector", Width: 420, Height: 420})
-		inspector.Show()
-		state, err := a.h.WindowService().WindowState(ctx)
-		if err != nil || state.Focused || !inspector.IsFocused() || !main.IsVisible() || main.IsMinimized() {
-			t.Errorf("wrong notification eligibility or window state: %+v, %v", state, err)
-		}
-		a.announceACPPermission(t.Context(), p)
-	})
-	m.WaitUntil(time.Second, func() bool { return len(m.Notifications) == 1 })
-	if m.Notifications[0].ID != acpPermissionPrefix+p.turn+"/"+p.id {
-		t.Fatal("inspector focus suppressed the ACP permission notification")
-	}
-}
-
 func TestWaylandRawApprovalUsesOneLocalizedActionableNotification(t *testing.T) {
 	m, a, run := windowModel(t, core.Environment{OS: core.OSLinux, Idiom: core.IdiomDesktop})
 	run(func() { a.presentRawApproval(t.Context(), false) })
@@ -130,7 +100,7 @@ func TestWaylandRawApprovalUsesOneLocalizedActionableNotification(t *testing.T) 
 }
 
 func TestTrayPopoverTransparencyFollowsCompositor(t *testing.T) {
-	for _, os := range []core.OS{core.OSLinux, core.OSMacOS, core.OSWindows} {
+	for _, os := range []core.OS{core.OSMacOS, core.OSWindows} {
 		for _, supported := range []bool{false, true} {
 			t.Run("panel", func(t *testing.T) {
 				env := core.Environment{OS: os, Idiom: core.IdiomDesktop}
@@ -138,9 +108,6 @@ func TestTrayPopoverTransparencyFollowsCompositor(t *testing.T) {
 				m, a, run := windowModel(t, env)
 				run(func() { a.tray.buildPopover(&shell.Tray{}) })
 				want := desktop.WindowMaterialPopover
-				if os == core.OSLinux {
-					want = desktop.WindowMaterialNone
-				}
 				if len(m.Opened) != 1 {
 					t.Fatalf("panel count %d", len(m.Opened))
 				}

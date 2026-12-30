@@ -90,7 +90,7 @@ type Directories struct {
 	// Data holds Core's database, local key and backups.
 	Data string
 	// Config holds desktop-preferences.json, the raw key pins and the
-	// exchange rates. It is Data but on Linux.
+	// exchange rates.
 	Config string
 }
 
@@ -118,15 +118,7 @@ func dirsFor(goos, home string, getenv func(string) string, identifier string) (
 		dir := filepath.Join(appData, identifier)
 		return Directories{Data: dir, Config: dir}, nil
 	}
-	data := getenv("XDG_DATA_HOME")
-	if !filepath.IsAbs(data) {
-		data = filepath.Join(home, ".local", "share")
-	}
-	config := getenv("XDG_CONFIG_HOME")
-	if !filepath.IsAbs(config) {
-		config = filepath.Join(home, ".config")
-	}
-	return Directories{Data: filepath.Join(data, identifier), Config: filepath.Join(config, identifier)}, nil
+	return Directories{}, fmt.Errorf("unsupported operating system %q", goos)
 }
 
 // EveryInstanceDirectory lists, for one of the instance's directories, that

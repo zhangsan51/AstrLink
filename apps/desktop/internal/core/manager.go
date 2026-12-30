@@ -540,20 +540,13 @@ func (m *Manager) Start() error {
 	if err != nil {
 		return fail(err.Error())
 	}
-	binary, resources, err := m.locate()
+	binary, _, err := m.locate()
 	if err != nil {
 		return fail(err.Error())
 	}
 	spec := spawnSpec{
 		binary: binary,
 		args:   append(sidecarArgs(runtime.GOOS, os.Getpid(), dataDirectory, launch), localKeyArgs(localKey)...),
-	}
-	if runtime.GOOS == "linux" {
-		onnx := linuxONNXRuntimePath(resources)
-		if info, err := os.Stat(onnx); err != nil || !info.Mode().IsRegular() {
-			return fail("packaged Linux ONNX Runtime is missing or invalid")
-		}
-		spec.env = append(spec.env, linuxONNXRuntimePathEnv+"="+onnx)
 	}
 	process, events, err := m.spawn(spec)
 	if err != nil {

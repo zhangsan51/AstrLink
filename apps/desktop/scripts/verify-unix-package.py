@@ -8,7 +8,6 @@ import json
 import os
 from pathlib import Path
 import platform
-import re
 import selectors
 import subprocess
 import urllib.parse
@@ -55,28 +54,8 @@ def one(paths, label):
 
 def check_binary(path, system, arch, logs):
     require(path.is_file() and os.access(path, os.X_OK), f"Missing executable: {path}")
-    if system == "macos":
-        architectures = command(["lipo", "-archs", str(path)]).split()
-        require(architectures == [arch], f"Wrong architecture for {path}: {architectures}")
-        return
-
-    header = command(["readelf", "-h", str(path)])
-    require("Advanced Micro Devices X86-64" in header, f"Not an x86_64 ELF: {path}")
-    versions = command(["readelf", "--version-info", str(path)])
-    for namespace, limit in (("GLIBC", (2, 36)), ("GLIBCXX", (3, 4, 30))):
-        required = [tuple(map(int, v.split("."))) for v in re.findall(
-            rf"\b{namespace}_([0-9]+(?:\.[0-9]+)+)", versions
-        )]
-        require(not required or max(required) <= limit,
-                f"{path} requires {namespace} newer than Debian 12 supports")
-    # Go binaries may be statically linked. Dynamic ELF binaries must resolve every library.
-    dynamic = command(["readelf", "-d", str(path)])
-    if "(NEEDED)" in dynamic:
-        libraries = command(["ldd", str(path)])
-        (logs / f"{path.name}.ldd.log").write_text(libraries)
-        require("not found" not in libraries, f"Unresolved shared library in {path}")
-    if path.name in ("astrlink-privacy-worker", "astrlink-classifier-worker"):
-        require("libonnxruntime" not in dynamic, f"{path} must load ONNX Runtime dynamically")
+    architectures = command(["lipo", "-archs", str(path)]).split()
+    require(architectures == [arch], f"Wrong architecture for {path}: {architectures}")
 
 
 def smoke_sidecars(executables, runtime, logs):
@@ -136,44 +115,33 @@ def smoke_sidecars(executables, runtime, logs):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--platform", choices=("macos", "linux"), required=True)
+    parser.add_argument("--platform", choices=("macos",), default="macos")
     parser.add_argument("--arch", choices=("arm64", "x86_64"), required=True)
     parser.add_argument("--root", type=Path, required=True,
-                        help="macOS .app, or the installed Linux app directory (/opt/astrlink)")
+                        help="macOS .app")
     parser.add_argument("--logs", type=Path, required=True)
     args = parser.parse_args()
     root = args.root.resolve()
     args.logs.mkdir(parents=True, exist_ok=True)
-    require(platform.system() == ("Darwin" if args.platform == "macos" else "Linux"),
+    require(platform.system() == "Darwin",
             "Verification must run on the target operating system")
     require(platform.machine() == args.arch, "Verification must run on the target architecture")
 
-    # The layout `bun run desktop:build` packages: the resources are Contents/Resources
-    # of the app bundle on macOS and the app's directory on Linux.
-    if args.platform == "macos":
-        desktop = root / "Contents/MacOS/AstrLink"
-        resources = root / "Contents/Resources"
-        widget = root / "Contents/PlugIns/AstrLinkWidgets.appex"
-        require(widget.is_dir(), "Missing signed widget")
-        for bundle in (widget, root):
-            command(["codesign", "--verify", "--strict", str(bundle)])
-        runtime = resources / f"bin/libonnxruntime.{RUNTIME}.dylib"
-        coreml_runtime = resources / f"bin/libonnxruntime.{COREML_RUNTIME}.dylib"
-        coreml_notices = resources / f"notices/onnxruntime-{COREML_RUNTIME}"
-    else:
-        desktop = root / "astrlink"
-        require(os.access(root / "astrlink-launch", os.X_OK), "Missing GTK launcher")
-        for name in ("lib/libgtk-4.so.1", "licenses/NOTICE", "licenses/build.sh",
-                     "licenses/sources.lock", "licenses/cairo-script.patch"):
-            require((root / "nsgo-gtk" / name).is_file(), f"Missing NSGo runtime file {name}")
-        resources = root
-        runtime = resources / f"onnxruntime/libonnxruntime.so.{RUNTIME}"
+    desktop = root / "Contents/MacOS/AstrLink"
+    resources = root / "Contents/Resources"
+    widget = root / "Contents/PlugIns/AstrLinkWidgets.appex"
+    require(widget.is_dir(), "Missing signed widget")
+    for bundle in (widget, root):
+        command(["codesign", "--verify", "--strict", str(bundle)])
+    runtime = resources / f"bin/libonnxruntime.{RUNTIME}.dylib"
+    coreml_runtime = resources / f"bin/libonnxruntime.{COREML_RUNTIME}.dylib"
+    coreml_notices = resources / f"notices/onnxruntime-{COREML_RUNTIME}"
     bin_dir = resources / "bin"
     notices = resources / f"notices/onnxruntime-{RUNTIME}"
     runtimes = {RUNTIME: (runtime, notices)}
-    if args.platform == "macos" and args.arch == "arm64":
+    if args.arch == "arm64":
         runtimes[COREML_RUNTIME] = (coreml_runtime, coreml_notices)
-    elif args.platform == "macos":
+    else:
         require(not coreml_runtime.exists() and not coreml_notices.exists(),
                 f"Intel packages must not ship ONNX Runtime {COREML_RUNTIME}")
 

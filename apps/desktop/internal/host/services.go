@@ -143,15 +143,11 @@ type Window struct{ h *Host }
 // WindowChrome is what the frontend draws its own title bar from.
 type WindowChrome struct {
 	Platform string `json:"platform"`
-	// DecorationLayout is GTK's gtk-decoration-layout on Linux, nil
-	// elsewhere.
-	DecorationLayout *string `json:"decoration_layout"`
 }
 
-// WindowChromePreferences returns the platform and, on Linux, where the
-// desktop puts the window buttons.
+// WindowChromePreferences returns the platform.
 func (Window) WindowChromePreferences() WindowChrome {
-	return WindowChrome{Platform: PlatformName(), DecorationLayout: decorationLayout()}
+	return WindowChrome{Platform: PlatformName()}
 }
 
 // WindowState is what a custom title bar draws from.

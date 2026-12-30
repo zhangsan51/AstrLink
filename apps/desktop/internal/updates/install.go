@@ -14,8 +14,8 @@ import (
 )
 
 // CleanLegacyLeftovers removes .<entry>.old-<pid> entries left beside the
-// executable when a previous MyGo Windows or Linux in-place update swapped in
-// this release while the old executable was still running.
+// executable when a previous MyGo Windows update swapped in this release
+// while the old executable was still running.
 func CleanLegacyLeftovers() {
 	if runtime.GOOS == "darwin" {
 		return
@@ -65,19 +65,6 @@ func isLegacyUpdateLeftover(goos, name string, owned []string) bool {
 	return err == nil && pid > 0 && strconv.Itoa(pid) == suffix
 }
 
-// NSGo's init may already have consumed --nsgo-launched-at-login. On Linux
-// re-exec the launcher with the kernel's argv, including empty arguments.
-func launcherArgs(launcher string, cmdline []byte, fallback []string) []string {
-	args := fallback
-	if raw, ok := strings.CutSuffix(string(cmdline), "\x00"); ok && raw != "" {
-		args = strings.Split(raw, "\x00")
-	}
-	if len(args) == 0 {
-		return []string{launcher}
-	}
-	return append([]string{launcher}, args[1:]...)
-}
-
 func hasBackup(work string) bool {
 	_, err := os.Stat(filepath.Join(work, "backup"))
 	return !errors.Is(err, os.ErrNotExist)
@@ -105,13 +92,6 @@ func verifyBundleSignatures(dir string, codesign func(...string) ([]byte, error)
 		return fmt.Errorf("widget signature: %w: %s", err, out)
 	}
 	return nil
-}
-
-// Desktop entries have both string escaping and Exec argument quoting.
-// Only the executable is quoted, leaving the template's %U field intact.
-func desktopExec(exe string) string {
-	quoted := strings.NewReplacer("\\", "\\\\\\\\", "\"", "\\\\\"", "$", "\\\\$", "`", "\\\\`", "%", "%%").Replace(exe)
-	return `Exec="` + quoted + `"`
 }
 
 // The on-disk ownership contract is for top-level entries. A new release
@@ -210,7 +190,7 @@ func swapFiles(work, dir, target string, plan filePlan, rename func(string, stri
 	}
 	for _, name := range plan.New {
 		// A portable user file may have appeared since preflight, while
-		// Core was shutting down. Rename would silently replace it on Linux.
+		// Core was shutting down.
 		if _, statErr := os.Lstat(filepath.Join(target, name)); !errors.Is(statErr, os.ErrNotExist) {
 			return fmt.Errorf("refusing to overwrite unowned %s", name)
 		}

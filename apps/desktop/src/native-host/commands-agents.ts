@@ -7,8 +7,6 @@ import {
   Terminal,
   type AgentSkillID,
   type ClientTarget,
-  type ConnectionRequest,
-  type EditorID,
   type ServiceTerminalRequest,
 } from "./bindings";
 import type { AgentToolTarget } from "../agent-install-model";
@@ -24,22 +22,6 @@ export const agentsCommands = {
   credential_broker_state: () => CredentialBroker.state(),
 
   agent_debug_status: () => AgentTools.agentDebugStatus(),
-  pick_relay_executable: () => AgentTools.pickRelayExecutable(),
-  acp_relay_status: () => AgentTools.relayStatus(),
-  acp_relay_client: (a: { request: ConnectionRequest }) =>
-    AgentTools.relayClient(a.request),
-  acp_relay_detail: (a: { turn: string }) => AgentTools.relayDetail(a.turn),
-  acp_relay_history: (a: { filter: string; before: string }) =>
-    AgentTools.relayHistory(a.filter, a.before),
-  acp_relay_action: (a: { action: unknown }) =>
-    AgentTools.relayAction(a.action),
-  acp_relay_launcher: () => AgentTools.relayLauncher(),
-  acp_relay_editors: () => AgentTools.relayEditors(),
-  apply_acp_relay_editor: (a: {
-    editor: EditorID;
-    routes: string[];
-    write: boolean;
-  }) => AgentTools.applyRelayEditor(a.editor, a.routes, a.write),
   install_agent_debug: (a: {
     skillIds: AgentSkillID[];
     tools: AgentToolTarget[];

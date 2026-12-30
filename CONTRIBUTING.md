@@ -81,29 +81,25 @@ bun run desktop:build
 构建产物位于 `apps/desktop/build/<系统>-<架构>/`，例如
 `build/darwin-arm64/`。应用签名、公证和正式发布需要另行配置。
 
-构建使用 Go 模块固定的 NSGo v0.7.0。运行 `bun run desktop:prepare`
+构建使用 Go 模块固定的 NSGo v0.8.0。运行 `bun run desktop:prepare`
 可检查补丁和配置，运行 `bun run desktop:verify`
-可检查当前平台的构建产物。Windows 打包需要 NSIS
-3。Linux 打包需要 dpkg-deb。Debian 12 上的 WebKitGTK 6.0 配合随包提供的 GTK
-4.14 运行库使用。
+可检查当前平台的构建产物。Windows 打包需要 NSIS 3。
 
 ## GitHub Actions 打包
 
-三个平台有独立的打包流程，推送 `main`、在 Actions 页面选择 **Run
+两个平台有独立的打包流程，推送 `main`、在 Actions 页面选择 **Run
 workflow**，或推送版本标签即可运行：
 
 | 流程            | 产物                                                                         |
 | --------------- | ---------------------------------------------------------------------------- |
 | macOS package   | Apple Silicon 和 Intel 的 `.dmg`、保留执行权限的 `.app.tar.gz`、`SHA256SUMS` |
-| Linux package   | x64 `.deb`、AppImage、`install.sh` 及其安装的 `.tar.gz`、`SHA256SUMS`        |
 | Windows package | x64 NSIS `.exe`                                                              |
 
-macOS 和 Linux 的安装包仅在前端检查、Core 测试和包验证通过后上传，下载产物保留 14 天。
+macOS 和 Windows 的安装包仅在前端检查、Core 测试和包验证通过后上传，下载产物保留 14 天。
 
-macOS 在对应架构的 runner 上构建并挂载 DMG 验证；Linux 在 Ubuntu
-22.04 构建，再在 Debian 12 容器内安装并校验依赖和启动。
+macOS 在对应架构的 runner 上构建并挂载 DMG 验证。
 
-Unix 包验证检查架构、运行库与许可证、worker 进程启动，以及 Core 健康接口和正常退出；不启动桌面窗口，也不下载或执行生产模型。
+macOS 包验证检查架构、运行库与许可证、worker 进程启动，以及 Core 健康接口和正常退出；不启动桌面窗口，也不下载或执行生产模型。
 
 失败时上传诊断文件，保留 7 天。
 

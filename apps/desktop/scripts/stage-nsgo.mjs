@@ -86,7 +86,7 @@ export function moduleSource(root = desktop, execute = execFileSync) {
 const expectedPatches = [
   "nsgo-v0.8.0-2-webview-drag-regions.patch",
   "nsgo-v0.8.0-3-secondary-tray-click.patch",
-  "nsgo-v0.8.0-4-linux-inactive-show.patch",
+  "nsgo-v0.8.0-4-inactive-show.patch",
   "nsgo-v0.8.0-6-windows-close-and-login.patch",
   "nsgo-v0.8.0-7-macos-nonactivating-panel.patch",
 ];

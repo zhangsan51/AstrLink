@@ -1,4 +1,3 @@
-import { ACPCallLink } from "./ACPRelayActivity";
 import {
   createContext,
   isValidElement,
@@ -1429,9 +1428,6 @@ const CallRow = memo(function CallRow({
             <span aria-hidden="true" className="size-3" />
           )}
         </Button>
-        {call.record.acp_call_id && (
-          <ACPCallLink id={call.record.acp_call_id} />
-        )}
         <IconButton
           className={cn(
             "size-6 shrink-0 text-muted-foreground/60 hover:text-foreground",

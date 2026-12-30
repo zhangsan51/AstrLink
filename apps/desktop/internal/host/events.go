@@ -30,8 +30,6 @@ var (
 	RawSealingChanged = newEvent[struct{}]("raw-sealing-changed")
 	// LocalClientStatus carries the local AI clients' version snapshot.
 	LocalClientStatus = newEvent[any]("local-client-status")
-	// ACPPermissions carries how many permission requests wait in ACP Link.
-	ACPPermissions = newEvent[int]("acp-permissions")
 	// DisplayCurrencyChanged carries the currency amounts are shown in.
 	DisplayCurrencyChanged = newEvent[any]("display-currency-changed")
 	// QuotaDisplayModeChanged carries whether quotas show what is used or

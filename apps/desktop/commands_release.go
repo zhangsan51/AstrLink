@@ -88,11 +88,10 @@ func appUpdateConfig(h *host.Host, profile buildinfo.Profile, cache, publicKey s
 			showNotification(prefs.T(locale, "about.phase."+kind),
 				prefs.T(locale, "about."+kind+"Notification", "version", version))
 		},
-		Core:             h.CoreManager(),
-		Updater:          updates.ArchiveUpdater{},
-		Quit:             shell.Quit,
-		Relaunch:         shell.Relaunch,
-		RelaunchAppImage: shell.RelaunchAppImage,
+		Core:     h.CoreManager(),
+		Updater:  updates.ArchiveUpdater{},
+		Quit:     shell.Quit,
+		Relaunch: shell.Relaunch,
 		Transport: func(useSystemProxy bool) http.RoundTripper {
 			transport := netproxy.Transport().Clone()
 			if !useSystemProxy {

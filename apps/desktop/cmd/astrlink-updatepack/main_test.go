@@ -29,7 +29,7 @@ func TestSignedReleases(t *testing.T) {
 	if _, err := signingKey(encode(key), encode(wrong)); err == nil {
 		t.Fatal("wrong key accepted")
 	}
-	target := "linux-amd64"
+	target := "windows-amd64"
 	feed := releases + "latest/download/" + archive.ManifestName(target)
 	files := map[string][]byte{}
 	get := func(raw string) (io.ReadCloser, error) {
@@ -45,11 +45,11 @@ func TestSignedReleases(t *testing.T) {
 		dir := t.TempDir()
 		version := fmt.Sprintf("1.0.%d", i)
 		p := packer{dir, target, version, "v" + version, key, get}
-		if err := archive.WriteFileList(dir, []string{"astrlink"}); err != nil {
+		if err := archive.WriteFileList(dir, []string{"AstrLink.exe"}); err != nil {
 			t.Fatal(err)
 		}
 		payload[0] = byte(i)
-		if err := os.WriteFile(filepath.Join(dir, "astrlink"), payload, 0755); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, "AstrLink.exe"), payload, 0755); err != nil {
 			t.Fatal(err)
 		}
 		if err := p.pack(); err != nil {
@@ -100,7 +100,7 @@ func TestSignedReleases(t *testing.T) {
 }
 
 func TestRCOnlyUpdatesPreviousPublishedRC(t *testing.T) {
-	const target = "linux-amd64"
+	const target = "windows-amd64"
 	const stable = "1.1.9"
 	const previous = "1.2.0-rc.10"
 	const current = "1.2.0-rc.12"
@@ -108,9 +108,9 @@ func TestRCOnlyUpdatesPreviousPublishedRC(t *testing.T) {
 	payload := make([]byte, 64<<10)
 	rand.Read(payload)
 	files := map[string][]byte{releaseList + "1": []byte(`[
-		{"tag_name":"v1.1.9","assets":[{"name":"update-linux-amd64.json"}]},
-		{"tag_name":"v1.1.9-rc.7","prerelease":true,"assets":[{"name":"update-linux-amd64.json"}]},
-		{"tag_name":"v1.2.0-beta.1","prerelease":true,"assets":[{"name":"update-linux-amd64.json"}]}
+		{"tag_name":"v1.1.9","assets":[{"name":"update-windows-amd64.json"}]},
+		{"tag_name":"v1.1.9-rc.7","prerelease":true,"assets":[{"name":"update-windows-amd64.json"}]},
+		{"tag_name":"v1.2.0-beta.1","prerelease":true,"assets":[{"name":"update-windows-amd64.json"}]}
 	]`)}
 	pack := func(version string) archive.Manifest {
 		t.Helper()
@@ -127,11 +127,11 @@ func TestRCOnlyUpdatesPreviousPublishedRC(t *testing.T) {
 			}
 			return io.NopCloser(bytes.NewReader(b)), nil
 		}
-		if err := archive.WriteFileList(dir, []string{"astrlink"}); err != nil {
+		if err := archive.WriteFileList(dir, []string{"AstrLink.exe"}); err != nil {
 			t.Fatal(err)
 		}
 		payload[0]++
-		if err := os.WriteFile(filepath.Join(dir, "astrlink"), payload, 0755); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, "AstrLink.exe"), payload, 0755); err != nil {
 			t.Fatal(err)
 		}
 		if err := p.pack(); err != nil {
@@ -165,11 +165,11 @@ func TestRCOnlyUpdatesPreviousPublishedRC(t *testing.T) {
 	files[asset("v"+previous, archive.ManifestName(target))] = b
 	files[releaseList+"1"] = []byte("[" + strings.Repeat("{},", 99) + "{}]")
 	files[releaseList+"2"] = []byte(`[
-		{"tag_name":"v1.2.0-rc.11","prerelease":true,"draft":true,"assets":[{"name":"update-linux-amd64.json"}]},
-		{"tag_name":"v1.2.0-rc.9","prerelease":true,"assets":[{"name":"update-linux-amd64.json"}]},
-		{"tag_name":"v1.2.0-rc.10","prerelease":true,"assets":[{"name":"update-linux-amd64.json"}]},
-		{"tag_name":"v1.2.0-rc.12","prerelease":true,"assets":[{"name":"update-linux-amd64.json"}]},
-		{"tag_name":"v1.2.0-rc.13","prerelease":true,"assets":[{"name":"update-linux-amd64.json"}]}
+		{"tag_name":"v1.2.0-rc.11","prerelease":true,"draft":true,"assets":[{"name":"update-windows-amd64.json"}]},
+		{"tag_name":"v1.2.0-rc.9","prerelease":true,"assets":[{"name":"update-windows-amd64.json"}]},
+		{"tag_name":"v1.2.0-rc.10","prerelease":true,"assets":[{"name":"update-windows-amd64.json"}]},
+		{"tag_name":"v1.2.0-rc.12","prerelease":true,"assets":[{"name":"update-windows-amd64.json"}]},
+		{"tag_name":"v1.2.0-rc.13","prerelease":true,"assets":[{"name":"update-windows-amd64.json"}]}
 	]`)
 	m := pack(current)
 	if len(m.Deltas) != 1 || m.Deltas[0].From != previous || len(m.Previous) != 0 {
@@ -209,7 +209,7 @@ func TestStableDeltasStartTogether(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		started := make(chan string, 6)
 		release := make(chan struct{})
-		p := packer{target: "linux-amd64", version: "1.0.5", get: func(raw string) (io.ReadCloser, error) {
+		p := packer{target: "windows-amd64", version: "1.0.5", get: func(raw string) (io.ReadCloser, error) {
 			started <- raw
 			<-release
 			return nil, os.ErrNotExist

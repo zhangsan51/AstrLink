@@ -19,7 +19,7 @@ jobs:
       fail-fast: false
       matrix:
         # Match the package runners, including the Apple Silicon image.
-        os: [ubuntu-22.04, windows-latest, macos-15, macos-15-intel]
+        os: [windows-latest, macos-15, macos-15-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:

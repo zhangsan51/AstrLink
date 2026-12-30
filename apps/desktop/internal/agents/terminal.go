@@ -647,49 +647,6 @@ func tomlBasicString(value string) string {
 	return out.String()
 }
 
-// linuxTerminals are each Linux app, its program, and the arguments that
-// make it run one.
-var linuxTerminals = []struct {
-	app     TerminalApp
-	program string
-	args    []string
-}{
-	{TerminalAppXTerminalEmulator, "x-terminal-emulator", []string{"-e"}},
-	{TerminalAppGnomeTerminal, "gnome-terminal", []string{"--"}},
-	{TerminalAppKonsole, "konsole", []string{"-e"}},
-	{TerminalAppXfce4Terminal, "xfce4-terminal", []string{"-x"}},
-	{TerminalAppKitty, "kitty", nil},
-	{TerminalAppAlacritty, "alacritty", []string{"-e"}},
-	{TerminalAppWezTerm, "wezterm", []string{"start", "--"}},
-	{TerminalAppGhostty, "ghostty", []string{"-e"}},
-}
-
-func linuxInstalled(path string) []TerminalApp {
-	var apps []TerminalApp
-	for _, terminal := range linuxTerminals {
-		if _, ok := terminalOnPath(path, terminal.program); ok {
-			apps = append(apps, terminal.app)
-		}
-	}
-	return apps
-}
-
-// linuxTerminalLaunch starts app from path on the launcher.
-func linuxTerminalLaunch(app TerminalApp, path, launch string) (terminalLaunch, error) {
-	for _, terminal := range linuxTerminals {
-		if terminal.app != app {
-			continue
-		}
-		program, ok := terminalOnPath(path, terminal.program)
-		if !ok {
-			return terminalLaunch{}, fmt.Errorf("%s is not installed", app.Name())
-		}
-		args := append(slices.Clone(terminal.args), "/bin/sh", launch)
-		return terminalLaunch{program: program, args: args}, nil
-	}
-	return terminalLaunch{}, fmt.Errorf("%s is not available on Linux", app.Name())
-}
-
 func windowsInstalled(path string) []TerminalApp {
 	var apps []TerminalApp
 	if _, ok := terminalOnPath(path, "wt.exe"); ok {

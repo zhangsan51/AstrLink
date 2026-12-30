@@ -16,12 +16,12 @@ import {
   patchFiles,
   stageModule,
 } from "./stage-nsgo.mjs";
-import { verifyBuildSettings, verifyDesktop } from "./verify-desktop.mjs";
+import { verifyDesktop } from "./verify-desktop.mjs";
 
 const names = [
   "nsgo-v0.8.0-2-webview-drag-regions.patch",
   "nsgo-v0.8.0-3-secondary-tray-click.patch",
-  "nsgo-v0.8.0-4-linux-inactive-show.patch",
+  "nsgo-v0.8.0-4-inactive-show.patch",
   "nsgo-v0.8.0-6-windows-close-and-login.patch",
   "nsgo-v0.8.0-7-macos-nonactivating-panel.patch",
 ];
@@ -85,25 +85,12 @@ it("requires the exact patch set before downloading, staging or verifying", () =
     verifyDesktop({
       root,
       dir: root,
-      platform: "linux-amd64",
+      platform: "windows-amd64",
       profile: desktopProfile(false, {}),
     }),
   ).toThrow("unexpected other.patch");
   rmSync(patches, { recursive: true });
   expect(() => patchedModule(root)).toThrow("missing " + names[0]);
-});
-
-it("requires a pure Go Linux host so the launcher can preserve GTK's native environment", () => {
-  const profile = desktopProfile(false, {});
-  const settings = [{ Key: "-tags", Value: "astrlink_assets,nsgo_release" }];
-  const check = () => verifyBuildSettings(settings, "linux-amd64", profile);
-  expect(check).toThrow("CGO_ENABLED=0");
-  settings.push({ Key: "CGO_ENABLED", Value: "1" });
-  expect(check).toThrow("CGO_ENABLED=0");
-  settings[1].Value = "0";
-  expect(check).not.toThrow();
-  settings[0].Value = "nsgo_release";
-  expect(check).toThrow("asset build tags");
 });
 
 it("hashes and applies in order outside the module cache", () => {
@@ -159,19 +146,19 @@ it("uses absolute local replacements and only the selected resources", () => {
   const { root, info } = fixture();
   writeFileSync(path.join(root, "go.mod"), "module example.com/test\n");
   writeFileSync(path.join(root, "nsgo.yaml"), "name: AstrLink\n");
-  for (const platform of ["linux-amd64", "windows-amd64"]) {
+  for (const platform of ["darwin-arm64", "windows-amd64"]) {
     const dir = path.join(root, "resources", platform);
     mkdirSync(dir, { recursive: true });
     writeFileSync(path.join(dir, platform), "");
   }
   const { work, clean } = stageModule(
     root,
-    "linux-amd64",
+    "windows-amd64",
     desktopProfile(false, {}),
     info.Dir,
   );
-  expect(existsSync(path.join(work, "resources/linux-amd64"))).toBe(true);
-  expect(existsSync(path.join(work, "resources/windows-amd64"))).toBe(false);
+  expect(existsSync(path.join(work, "resources/windows-amd64"))).toBe(true);
+  expect(existsSync(path.join(work, "resources/darwin-arm64"))).toBe(false);
   const mod = readFileSync(path.join(work, "go.mod"), "utf8").replaceAll(
     "\\\\",
     "\\",

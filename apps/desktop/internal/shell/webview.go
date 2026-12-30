@@ -211,10 +211,7 @@ func (s *Surface) signalReady() {
 	if s.shown || s.ready == nil {
 		return
 	}
-	// WebKitGTK defers first navigation until the widget is mapped.
-	// Hidden login launches never request presentation or arm a deadline.
-	mappedFirst := s.app.scope.Env().OS() == core.OSLinux
-	if !s.fatalInit && !mappedFirst && !s.loadFailed && (s.page == nil || !s.page.ready) {
+	if !s.fatalInit && !s.loadFailed && (s.page == nil || !s.page.ready) {
 		s.waitForReady()
 		return
 	}

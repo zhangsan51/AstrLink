@@ -61,7 +61,6 @@ describe("WindowChrome", () => {
     ).IS_REACT_ACT_ENVIRONMENT = true;
     vi.clearAllMocks();
     windowMocks.close.mockResolvedValue(undefined);
-    windowMocks.invoke.mockResolvedValue({ decoration_layout: null });
     windowMocks.isFocused.mockResolvedValue(true);
     windowMocks.isFullscreen.mockResolvedValue(false);
     windowMocks.isMaximized.mockResolvedValue(false);
@@ -147,47 +146,6 @@ describe("WindowChrome", () => {
     expect(
       container.querySelector('[data-slot="window-resize-handle"]'),
     ).toBeNull();
-  });
-
-  it("uses the GTK control sides without adding a title", async () => {
-    windowMocks.invoke.mockResolvedValue({
-      decoration_layout: "close:minimize,maximize",
-    });
-
-    await act(async () => {
-      root.render(<WindowChrome platform="linux" />);
-    });
-    await act(async () => undefined);
-
-    expect(windowMocks.invoke).toHaveBeenCalledWith(
-      "window_chrome_preferences",
-    );
-    expect(
-      container.querySelector(
-        '[data-slot="window-controls"][data-placement="start"] button[aria-label="关闭窗口"]',
-      ),
-    ).not.toBeNull();
-    expect(
-      container.querySelectorAll(
-        '[data-slot="window-controls"][data-placement="end"] button',
-      ),
-    ).toHaveLength(2);
-    expect(container.textContent).toBe("");
-    expect(document.documentElement.dataset.windowControls).toBe("start");
-  });
-
-  it("frees the start of the bar when GTK puts every button at the end", async () => {
-    await act(async () => {
-      root.render(<WindowChrome platform="linux" />);
-    });
-    await act(async () => undefined);
-
-    expect(
-      container.querySelector(
-        '[data-slot="window-controls"][data-placement="start"]',
-      ),
-    ).toBeNull();
-    expect(document.documentElement.dataset.windowControls).toBe("end");
   });
 
   it("draws a surface's accessory in the title bar, before the controls", async () => {

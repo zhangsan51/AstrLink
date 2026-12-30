@@ -11,8 +11,7 @@ import (
 )
 
 func hasNotices(m *Model) bool {
-	return len(m.Notices) > 0 || m.ErrorText != "" || m.PendingCredential != nil ||
-		m.Phase == PhaseReady && (m.ACPPending.TurnCount > 0 || m.ACPPending.ConfigCount > 0)
+	return len(m.Notices) > 0 || m.ErrorText != "" || m.PendingCredential != nil
 }
 
 func (v panel) notices(cx *core.Scope, a appearance) core.Node {
@@ -30,25 +29,6 @@ func (v panel) notices(cx *core.Scope, a appearance) core.Node {
 			return err
 		},
 	}}
-	for _, link := range []struct {
-		id, key string
-		count   func() int
-		open    func()
-	}{
-		{"activity", "acpRelay.views.activity", func() int { return v.model.Get().ACPPending.TurnCount }, v.actions.OpenACPActivity},
-		{"changes", "acpRelay.roles.changes", func() int { return v.model.Get().ACPPending.ConfigCount }, v.actions.OpenACPChanges},
-	} {
-		nodes = append(nodes, core.Show{
-			When: func() bool { return v.model.Get().Phase == PhaseReady && link.count() > 0 },
-			Then: func(cx *core.Scope) core.Node {
-				return nativeui.NoticeRow(cx, p, nativeui.NoticeProps{
-					TestID: "tray.acp." + link.id, Tone: ToneWarning,
-					TextFunc:    func() string { return a.t("acpRelay.title") + " · " + a.plural("acpRelay.pending", link.count()) },
-					ActionLabel: a.t(link.key), OnAction: link.open,
-				})
-			},
-		})
-	}
 	return core.View{Style: core.Style{Padding: core.Edges{Left: 16, Right: 16, Bottom: 10}, Gap: 5}, Children: nodes}
 }
 
